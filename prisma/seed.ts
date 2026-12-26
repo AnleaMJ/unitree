@@ -76,7 +76,7 @@ async function main() {
       email: "amollachake@sfit.ac.in",
       role: "FACULTY",
       designation: "Assistant Professor",
-      portfolio: "R&D, Publications & Mini-Project Coord",
+      portfolio: "Lab-321 · R&D, Publications & Mini-Project Coord",
       initials: "AL",
     },
   });
@@ -87,7 +87,7 @@ async function main() {
       email: "sayalimachado@sfit.ac.in",
       role: "FACULTY",
       designation: "Assistant Professor",
-      portfolio: "TE (2024-28 Pioneer) Class Teacher & Chapters",
+      portfolio: "Lab-320 · TE (2024-28 Pioneer) Class Teacher & Chapters",
       initials: "SM",
     },
   });
@@ -120,7 +120,7 @@ async function main() {
       email: "laxmikant.aiml@sfit.ac.in",
       role: "LAB_ASST",
       designation: "Lab Assistant",
-      portfolio: "Lab-320, Lab-321 & GPU Cluster",
+      portfolio: "Lab-321",
       initials: "LB",
     },
   });
@@ -131,7 +131,7 @@ async function main() {
       email: "bhavik.aiml@sfit.ac.in",
       role: "LAB_ASST",
       designation: "Lab Assistant",
-      portfolio: "Hardware, Networking & Lab Support",
+      portfolio: "Lab-320",
       initials: "BP",
     },
   });
