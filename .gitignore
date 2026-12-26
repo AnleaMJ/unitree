@@ -5,6 +5,7 @@ out/
 prisma/dev.db
 prisma/dev.db-journal
 prisma/import-te-local.ts
+prisma/import-se-local.ts
 prisma/import-committee-local.ts
 prisma/data/
 *.log
