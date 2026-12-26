@@ -44,6 +44,10 @@ export interface AppSettings {
   condonationLow: number;
   academicWeightPct: number;
   targetFullPointsPerTerm: number;
+  targetFE: number;
+  targetSE: number;
+  targetTE: number;
+  targetBE: number;
   cgpaQuadrantThreshold: number;
   activityQuadrantThreshold: number;
 }
@@ -73,6 +77,10 @@ const defaultSettings: AppSettings = {
   condonationLow: 65,
   academicWeightPct: 60,
   targetFullPointsPerTerm: 50,
+  targetFE: 20,
+  targetSE: 35,
+  targetTE: 50,
+  targetBE: 55,
   cgpaQuadrantThreshold: 7.5,
   activityQuadrantThreshold: 20,
 };

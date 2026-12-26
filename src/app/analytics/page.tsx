@@ -250,13 +250,13 @@ function AnalyticsContent() {
       {/* Filters Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3 rounded-lg border border-line bg-surface p-3.5 no-print">
         <div className="flex flex-wrap items-center gap-2.5">
-          {/* Segmented Cohort Control */}
+          {/* Segmented Cohort Control (FE / SE / TE / BE) */}
           <div className="inline-flex rounded-md border border-line bg-canvas p-0.5 text-[13px]">
-            {["ALL", "SE", "TE", "BE"].map((y) => (
+            {["ALL", "FE", "SE", "TE", "BE"].map((y) => (
               <button
                 key={y}
                 onClick={() => setYear(y)}
-                className={`rounded px-3 py-1 font-medium transition-colors ${
+                className={`rounded px-2.5 py-1 font-medium transition-colors whitespace-nowrap ${
                   year === y ? "bg-navy-900 text-white" : "text-muted hover:text-ink"
                 }`}
               >
@@ -622,7 +622,9 @@ function AnalyticsContent() {
                   {filteredStudents.length === 0 && (
                     <tr>
                       <td colSpan={9} className="px-5 py-10 text-center text-muted">
-                        No students match the selected filters.
+                        {year === "BE"
+                          ? "No BE-AIML cohort yet — the pioneer 2024–28 batch (currently in TE) enters BE in July 2027 and graduates May 2028."
+                          : "No students match the selected filters."}
                       </td>
                     </tr>
                   )}

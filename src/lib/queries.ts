@@ -6,8 +6,22 @@ export interface AppSettings {
   condonationLow: number;
   academicWeightPct: number;
   targetFullPointsPerTerm: number;
+  targetFE: number;
+  targetSE: number;
+  targetTE: number;
+  targetBE: number;
   cgpaQuadrantThreshold: number;
   activityQuadrantThreshold: number;
+}
+
+export const YEAR_ORDER = ["FE", "SE", "TE", "BE"] as const;
+
+export function getTargetForYear(settings: AppSettings, year: string): number {
+  if (year === "FE") return settings.targetFE;
+  if (year === "SE") return settings.targetSE;
+  if (year === "TE") return settings.targetTE;
+  if (year === "BE") return settings.targetBE;
+  return settings.targetFullPointsPerTerm;
 }
 
 export async function getSettings(): Promise<AppSettings> {
@@ -22,6 +36,10 @@ export async function getSettings(): Promise<AppSettings> {
     condonationLow: num("condonationLow", 65),
     academicWeightPct: num("academicWeightPct", 60),
     targetFullPointsPerTerm: num("targetFullPointsPerTerm", 50),
+    targetFE: num("targetFE", 20),
+    targetSE: num("targetSE", 35),
+    targetTE: num("targetTE", 50),
+    targetBE: num("targetBE", 55),
     cgpaQuadrantThreshold: num("cgpaQuadrantThreshold", 7.5),
     activityQuadrantThreshold: num("activityQuadrantThreshold", 20),
   };
@@ -42,7 +60,7 @@ export async function computeCohortAnalytics(params: {
   year?: string | null;
   domain?: string | null;
 }) {
-  const [settings, rules, students, allActivities] = await Promise.all([
+  const [settings, rules, students, allActivities, allMarks] = await Promise.all([
     getSettings(),
     prisma.rubricRule.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.student.findMany({
@@ -56,6 +74,9 @@ export async function computeCohortAnalytics(params: {
       },
       include: { rule: true },
     }),
+    prisma.subjectMark.findMany({
+      where: params.termId && params.termId !== "all" ? { termId: params.termId } : undefined,
+    }),
   ]);
 
   const rulesById = new Map<string, RubricRuleLike>(rules.map((r) => [r.id, r]));
@@ -66,31 +87,55 @@ export async function computeCohortAnalytics(params: {
     actsByStudent.set(act.studentId, list);
   }
 
-  // Scale targetFullPoints when viewing ALL terms combined
-  const termMultiplier = !params.termId || params.termId === "all" ? 1.6 : 1.0;
-  const targetPts = Math.round(settings.targetFullPointsPerTerm * termMultiplier);
+  const marksByStudent = new Map<string, typeof allMarks>();
+  for (const m of allMarks) {
+    const list = marksByStudent.get(m.studentId) ?? [];
+    list.push(m);
+    marksByStudent.set(m.studentId, list);
+  }
+
+  const termMultiplier = !params.termId || params.termId === "all" ? 1.5 : 1.0;
   const actQuadThreshold = Math.round(settings.activityQuadrantThreshold * termMultiplier);
 
   const scoredStudents = students.map((s) => {
     const sActs = actsByStudent.get(s.id) ?? [];
+    const sMarks = marksByStudent.get(s.id) ?? [];
+    const yearTarget = Math.round(getTargetForYear(settings, s.year) * termMultiplier);
     const score = computeStudentScore(
       sActs,
       rulesById,
       s.cgpa,
       settings.academicWeightPct,
-      targetPts,
+      yearTarget,
       settings.cgpaQuadrantThreshold,
       actQuadThreshold
     );
+
+    const mseAvgPct =
+      sMarks.length > 0
+        ? Math.round((sMarks.reduce((acc, m) => acc + (m.mseMarks / Math.max(1, m.mseMax)) * 100, 0) / sMarks.length) * 10) / 10
+        : null;
+    const eseAvgPct =
+      sMarks.length > 0
+        ? Math.round((sMarks.reduce((acc, m) => acc + (m.eseMarks / Math.max(1, m.eseMax)) * 100, 0) / sMarks.length) * 10) / 10
+        : null;
+    const mseToEseDelta =
+      mseAvgPct !== null && eseAvgPct !== null ? Math.round((eseAvgPct - mseAvgPct) * 10) / 10 : null;
+    const mseAtRiskCount = sMarks.filter((m) => (m.mseMarks / Math.max(1, m.mseMax)) * 100 < 40).length;
+
     const pendingCount = sActs.filter((a) => a.status === "PENDING").length;
     return {
       ...s,
       ...score,
+      yearTarget,
       pendingCount,
+      mseAvgPct,
+      eseAvgPct,
+      mseToEseDelta,
+      mseAtRiskCount,
     };
   });
 
-  // Aggregate category totals
   const categoryTotalsMap = new Map<string, { category: string; points: number; count: number }>();
   const domainTotalsMap = new Map<string, { domain: string; count: number; points: number }>();
   const cohortMixMap = new Map<string, Record<string, number | string>>();
@@ -152,7 +197,7 @@ export async function computeCohortAnalytics(params: {
     settings,
     rules,
     thresholds: {
-      targetFullPoints: targetPts,
+      targetFullPoints: Math.round(settings.targetFullPointsPerTerm * termMultiplier),
       cgpaThreshold: settings.cgpaQuadrantThreshold,
       activityThreshold: actQuadThreshold,
     },
@@ -164,11 +209,12 @@ export async function computeCohortAnalytics(params: {
       zeroActivityCount: tierCounts["Zero Activity"],
       starCount: tierCounts["Star Performer"],
       defaulterCount: scoredStudents.filter((s) => s.attendancePct < settings.attendanceThreshold).length,
+      mseAtRiskStudents: scoredStudents.filter((s) => s.mseAtRiskCount > 0).length,
     },
     students: sortedByScore,
     categoryTotals: Array.from(categoryTotalsMap.values()).sort((a, b) => b.points - a.points),
     domainTotals: Array.from(domainTotalsMap.values()).sort((a, b) => b.count - a.count),
-    cohortMix: ["SE", "TE", "BE"].map((y) => cohortMixMap.get(y)).filter(Boolean),
+    cohortMix: YEAR_ORDER.map((y) => cohortMixMap.get(y)).filter(Boolean),
     tierDistribution: [
       { tier: "Star Performer", count: tierCounts["Star Performer"] },
       { tier: "Active", count: tierCounts.Active },

@@ -14,13 +14,31 @@ interface StudentDetailPayload {
     name: string;
     email: string;
     year: string;
+    batchLabel?: string;
     division: string;
     batch: string;
     admissionType: string;
     mentorName: string;
+    learnerTag?: string;
+    mentorNote?: string;
     cgpa: number;
     attendancePct: number;
+    theoryAttPct?: number;
+    practicalAttPct?: number;
     backlogCount: number;
+    subjectMarks?: Array<{
+      id: string;
+      subjectCode: string;
+      subjectName: string;
+      iseMarks: number;
+      iseMax: number;
+      mseMarks: number;
+      mseMax: number;
+      eseMarks: number;
+      eseMax: number;
+      twMarks: number;
+      twMax: number;
+    }>;
     activities: Array<{
       id: string;
       title: string;
@@ -67,9 +85,14 @@ interface StudentDetailPayload {
 }
 
 export function StudentDrawer() {
-  const { openStudentId, openStudentDrawer } = useApp();
+  const { openStudentId, openStudentDrawer, activeUser, showToast } = useApp();
   const [data, setData] = useState<StudentDetailPayload | null>(null);
   const [loading, setLoading] = useState(false);
+  const [learnerTag, setLearnerTag] = useState("On Track");
+  const [mentorNote, setMentorNote] = useState("");
+  const [savingNote, setSavingNote] = useState(false);
+
+  const canEditMentor = activeUser?.role === "HOD" || activeUser?.role === "FACULTY";
 
   useEffect(() => {
     if (!openStudentId) {
@@ -81,7 +104,11 @@ export function StudentDrawer() {
     fetch(`/api/students/${openStudentId}`, { cache: "no-store" })
       .then((r) => r.json())
       .then((json) => {
-        if (!cancelled) setData(json);
+        if (!cancelled) {
+          setData(json);
+          setLearnerTag(json?.student?.learnerTag ?? "On Track");
+          setMentorNote(json?.student?.mentorNote ?? "");
+        }
       })
       .finally(() => {
         if (!cancelled) setLoading(false);
@@ -92,6 +119,26 @@ export function StudentDrawer() {
   }, [openStudentId]);
 
   if (!openStudentId) return null;
+
+  async function saveMentorUpdate() {
+    if (!openStudentId) return;
+    setSavingNote(true);
+    try {
+      const res = await fetch(`/api/students/${openStudentId}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          learnerTag,
+          mentorNote,
+          actorName: activeUser?.name,
+          actorRole: activeUser?.role,
+        }),
+      });
+      if (res.ok) showToast("Mentor note & learner tag saved");
+    } finally {
+      setSavingNote(false);
+    }
+  }
 
   return (
     <div className="fixed inset-0 z-50 flex justify-end bg-navy-950/35 backdrop-blur-[1px]">
@@ -174,8 +221,8 @@ export function StudentDrawer() {
                   >
                     {data.student.attendancePct.toFixed(1)}%
                   </div>
-                  <div className="text-[12px] text-muted">
-                    {data.student.attendancePct < data.settings.attendanceThreshold ? "Defaulter band" : "Good standing"}
+                  <div className="text-[12px] text-muted tabular-nums">
+                    Th {data.student.theoryAttPct?.toFixed(0) ?? "—"}% · Pr {data.student.practicalAttPct?.toFixed(0) ?? "—"}%
                   </div>
                 </div>
               </div>
@@ -189,6 +236,80 @@ export function StudentDrawer() {
                 </div>
                 <div className="text-muted">Mentor: <span className="font-medium text-ink">{data.student.mentorName}</span></div>
               </div>
+
+              {/* MSE -> ESE Subject Marks */}
+              {data.student.subjectMarks && data.student.subjectMarks.length > 0 && (
+                <section>
+                  <h3 className="text-[15px] font-semibold text-ink">Subject performance (MSE → ESE)</h3>
+                  <div className="mt-2.5 overflow-x-auto rounded-lg border border-line">
+                    <table className="w-full text-left text-[12px]">
+                      <thead className="border-b border-line bg-canvas/70 text-muted">
+                        <tr>
+                          <th className="px-3 py-2 font-medium">Subject</th>
+                          <th className="px-2 py-2 font-medium text-right">ISE</th>
+                          <th className="px-2 py-2 font-medium text-right">MSE</th>
+                          <th className="px-2 py-2 font-medium text-right">ESE</th>
+                          <th className="px-3 py-2 font-medium text-right">Δ</th>
+                        </tr>
+                      </thead>
+                      <tbody className="divide-y divide-line">
+                        {data.student.subjectMarks.map((m) => {
+                          const msePct = Math.round((m.mseMarks / Math.max(1, m.mseMax)) * 100);
+                          const esePct = Math.round((m.eseMarks / Math.max(1, m.eseMax)) * 100);
+                          const delta = esePct - msePct;
+                          return (
+                            <tr key={m.id}>
+                              <td className="px-3 py-2 font-medium text-ink">{m.subjectCode}</td>
+                              <td className="px-2 py-2 text-right tabular-nums text-muted">{m.iseMarks}/{m.iseMax}</td>
+                              <td className={`px-2 py-2 text-right tabular-nums ${msePct < 40 ? "font-semibold text-[#B91C1C] dark:text-[#FCA5A5]" : "text-ink"}`}>{m.mseMarks}/{m.mseMax}</td>
+                              <td className="px-2 py-2 text-right tabular-nums text-ink">{m.eseMarks}/{m.eseMax}</td>
+                              <td className={`px-3 py-2 text-right tabular-nums font-semibold ${delta >= 8 ? "text-[#15803D] dark:text-[#86EFAC]" : delta <= -8 ? "text-[#B91C1C] dark:text-[#FCA5A5]" : "text-muted"}`}>
+                                {delta >= 0 ? "+" : ""}{delta}%
+                              </td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                  </div>
+                </section>
+              )}
+
+              {/* Confidential Mentor Note & Learner Tag */}
+              <section className="rounded-lg border border-line bg-canvas/60 p-4 space-y-2.5 no-print">
+                <div className="flex items-center justify-between gap-2">
+                  <h3 className="text-[14px] font-semibold text-ink">Confidential mentor record</h3>
+                  <select
+                    disabled={!canEditMentor}
+                    value={learnerTag}
+                    onChange={(e) => setLearnerTag(e.target.value)}
+                    className="rounded border border-line bg-surface px-2.5 py-1 text-[12px] font-medium text-ink disabled:opacity-60"
+                  >
+                    <option value="Fast">Fast learner</option>
+                    <option value="On Track">On track</option>
+                    <option value="Slow">Slow learner (remedial)</option>
+                  </select>
+                </div>
+                <textarea
+                  disabled={!canEditMentor}
+                  value={mentorNote}
+                  onChange={(e) => setMentorNote(e.target.value)}
+                  rows={2}
+                  placeholder="Private counseling notes (visible only to Mentor & HoD)..."
+                  className="w-full rounded-md border border-line bg-surface px-3 py-2 text-[13px] text-ink focus:border-teal-700 focus:outline-none disabled:opacity-60"
+                />
+                {canEditMentor && (
+                  <div className="flex justify-end">
+                    <button
+                      disabled={savingNote}
+                      onClick={saveMentorUpdate}
+                      className="rounded-md bg-teal-700 px-3 py-1.5 text-[12px] font-medium text-white hover:bg-teal-600 disabled:opacity-50"
+                    >
+                      {savingNote ? "Saving..." : "Save mentor record"}
+                    </button>
+                  </div>
+                )}
+              </section>
 
               {/* Category Breakdown */}
               <section>

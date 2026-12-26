@@ -17,6 +17,7 @@ import {
   Moon,
   Sun,
   Network,
+  GraduationCap,
 } from "lucide-react";
 import { useApp } from "./AppContext";
 import { StudentDrawer } from "./StudentDrawer";
@@ -25,6 +26,7 @@ import { cn } from "@/lib/utils";
 const navItems = [
   { href: "/", label: "HoD Cockpit", icon: LayoutDashboard },
   { href: "/analytics", label: "Extracurricular Analytics", icon: BarChart3 },
+  { href: "/academics", label: "MSE & ESE Marks", icon: GraduationCap },
   { href: "/verification", label: "Verification & Import", icon: ClipboardCheck },
   { href: "/tasks", label: "Semester Tasks", icon: CheckSquare },
   { href: "/rubric", label: "Weightage Rubric", icon: SlidersHorizontal },

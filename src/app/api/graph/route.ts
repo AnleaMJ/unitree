@@ -56,18 +56,25 @@ export async function GET(req: NextRequest) {
     meta: `${analytics.summary.totalStudents} students · ${analytics.summary.verifiedActivities} verified acts · ${tasks.length} tasks`,
   });
 
-  // Cohorts
-  for (const yr of ["SE", "TE", "BE"]) {
+  // Cohorts (Real FE/SE/TE/BE — first BE batch graduates May 2028)
+  for (const yr of ["FE", "SE", "TE", "BE"]) {
     const cohortStudents = analytics.students.filter((s) => s.year === yr);
+    const metaNote =
+      yr === "BE" && cohortStudents.length === 0
+        ? "First BE batch joins July 2027 (graduates May 2028)"
+        : yr === "TE"
+        ? "Pioneer 2024-28 batch (graduates May 2028)"
+        : `Avg score: ${(cohortStudents.reduce((a, s) => a + s.cappedTotal, 0) / Math.max(1, cohortStudents.length)).toFixed(1)} pts`;
     nodes.push({
       id: `cohort-${yr}`,
       label: `${yr}-AIML`,
       count: cohortStudents.length,
       group: "cohort",
-      meta: `Avg score: ${(cohortStudents.reduce((a, s) => a + s.cappedTotal, 0) / Math.max(1, cohortStudents.length)).toFixed(1)} pts`,
-      href: `/analytics`,
+      meta: metaNote,
+      href: "/analytics",
+      dashed: cohortStudents.length === 0,
     });
-    edges.push({ source: "hub-aiml", target: `cohort-${yr}`, weight: cohortStudents.length });
+    edges.push({ source: "hub-aiml", target: `cohort-${yr}`, weight: Math.max(1, cohortStudents.length) });
   }
 
   // Categories

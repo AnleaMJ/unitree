@@ -26,6 +26,10 @@ export default function RubricPage() {
     cgpaQuadrantThreshold: 7.5,
     activityQuadrantThreshold: 20,
     targetFullPointsPerTerm: 50,
+    targetFE: 20,
+    targetSE: 35,
+    targetTE: 50,
+    targetBE: 55,
   });
   const [savingId, setSavingId] = useState<string | null>(null);
   const [savingPolicy, setSavingPolicy] = useState(false);
@@ -158,7 +162,57 @@ export default function RubricPage() {
             Save thresholds
           </button>
         </div>
-        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-5 text-[13px]">
+        <div className="mt-4 grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 text-[13px]">
+          <label className="block">
+            <span className="text-muted">FE Target pts / term</span>
+            <input
+              type="number"
+              disabled={!isHod}
+              min={5}
+              max={150}
+              value={policy.targetFE}
+              onChange={(e) => setPolicy((p) => ({ ...p, targetFE: Number(e.target.value) }))}
+              className="mt-1 w-full rounded-md border border-line bg-canvas px-3 py-2 font-medium text-ink tabular-nums disabled:opacity-60"
+            />
+          </label>
+          <label className="block">
+            <span className="text-muted">SE Target pts / term</span>
+            <input
+              type="number"
+              disabled={!isHod}
+              min={5}
+              max={150}
+              value={policy.targetSE}
+              onChange={(e) => setPolicy((p) => ({ ...p, targetSE: Number(e.target.value) }))}
+              className="mt-1 w-full rounded-md border border-line bg-canvas px-3 py-2 font-medium text-ink tabular-nums disabled:opacity-60"
+            />
+          </label>
+          <label className="block">
+            <span className="text-muted">TE Target pts / term</span>
+            <input
+              type="number"
+              disabled={!isHod}
+              min={5}
+              max={150}
+              value={policy.targetTE}
+              onChange={(e) => setPolicy((p) => ({ ...p, targetTE: Number(e.target.value) }))}
+              className="mt-1 w-full rounded-md border border-line bg-canvas px-3 py-2 font-medium text-ink tabular-nums disabled:opacity-60"
+            />
+          </label>
+          <label className="block">
+            <span className="text-muted">BE Target pts / term</span>
+            <input
+              type="number"
+              disabled={!isHod}
+              min={5}
+              max={150}
+              value={policy.targetBE}
+              onChange={(e) => setPolicy((p) => ({ ...p, targetBE: Number(e.target.value) }))}
+              className="mt-1 w-full rounded-md border border-line bg-canvas px-3 py-2 font-medium text-ink tabular-nums disabled:opacity-60"
+            />
+          </label>
+        </div>
+        <div className="mt-4 grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-4 text-[13px]">
           <label className="block">
             <span className="text-muted">Academic blend (%)</span>
             <input
@@ -173,18 +227,6 @@ export default function RubricPage() {
             <span className="mt-0.5 block text-[11px] text-muted">
               Activity gets {100 - policy.academicWeightPct}%
             </span>
-          </label>
-          <label className="block">
-            <span className="text-muted">100% activity target / term</span>
-            <input
-              type="number"
-              disabled={!isHod}
-              min={10}
-              max={200}
-              value={policy.targetFullPointsPerTerm}
-              onChange={(e) => setPolicy((p) => ({ ...p, targetFullPointsPerTerm: Number(e.target.value) }))}
-              className="mt-1 w-full rounded-md border border-line bg-canvas px-3 py-2 font-medium text-ink tabular-nums disabled:opacity-60"
-            />
           </label>
           <label className="block">
             <span className="text-muted">Quadrant CGPA cutoff</span>
