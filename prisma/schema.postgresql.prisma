@@ -1,0 +1,158 @@
+// SFIT AIML Hub — Production PostgreSQL Prisma Schema
+// Automatically used by scripts/select-schema.mjs when DATABASE_URL starts with postgres:// or postgresql://
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model AcademicTerm {
+  id          String            @id @default(cuid())
+  label       String            @unique
+  shortLabel  String
+  startDate   DateTime
+  endDate     DateTime
+  isActive    Boolean           @default(false)
+  activities  StudentActivity[]
+  tasks       HodTask[]
+  createdAt   DateTime          @default(now())
+}
+
+model StaffUser {
+  id           String            @id @default(cuid())
+  name         String
+  email        String            @unique
+  role         String
+  designation  String
+  portfolio    String
+  initials     String
+  ownedTasks   HodTask[]         @relation("TaskOwner")
+  reviewedActs StudentActivity[] @relation("ActivityReviewer")
+  createdAt    DateTime          @default(now())
+}
+
+model Student {
+  id            String            @id @default(cuid())
+  pid           String            @unique
+  rollNo        String
+  name          String
+  email         String            @unique
+  year          String
+  division      String
+  batch         String
+  admissionType String
+  mentorName    String
+  cgpa          Float
+  attendancePct Float
+  backlogCount  Int               @default(0)
+  activities    StudentActivity[]
+  outcomes      StudentOutcome[]
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+}
+
+model RubricRule {
+  id            String            @id @default(cuid())
+  category      String
+  subType       String            @unique
+  basePoints    Float
+  semesterCap   Float
+  levelOptions  String
+  proofRequired String
+  isActive      Boolean           @default(true)
+  sortOrder     Int               @default(0)
+  activities    StudentActivity[]
+  updatedAt     DateTime          @updatedAt
+}
+
+model StudentActivity {
+  id           String       @id @default(cuid())
+  studentId    String
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  termId       String
+  term         AcademicTerm @relation(fields: [termId], references: [id], onDelete: Cascade)
+  ruleId       String
+  rule         RubricRule   @relation(fields: [ruleId], references: [id])
+  title        String
+  organizer    String
+  domain       String
+  level        String
+  multiplier   Float
+  eventDate    DateTime
+  proofUrl     String
+  status       String       @default("PENDING")
+  reviewerId   String?
+  reviewer     StaffUser?   @relation("ActivityReviewer", fields: [reviewerId], references: [id])
+  reviewNote   String       @default("")
+  source       String       @default("MANUAL")
+  dedupKey     String       @unique
+  createdAt    DateTime     @default(now())
+  reviewedAt   DateTime?
+}
+
+model HodTask {
+  id            String       @id @default(cuid())
+  termId        String
+  term          AcademicTerm @relation(fields: [termId], references: [id], onDelete: Cascade)
+  title         String
+  category      String
+  ownerId       String
+  owner         StaffUser    @relation("TaskOwner", fields: [ownerId], references: [id])
+  dueDate       DateTime
+  priority      String       @default("MEDIUM")
+  status        String       @default("NOT_STARTED")
+  evidenceNote  String       @default("")
+  sourceMeeting String       @default("")
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+model StudentOutcome {
+  id           String   @id @default(cuid())
+  studentId    String
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  type         String
+  title        String
+  organization String
+  domain       String
+  status       String
+  valueLabel   String   @default("")
+  proofUrl     String   @default("")
+  verified     Boolean  @default(false)
+  guideName    String   @default("")
+  createdAt    DateTime @default(now())
+}
+
+model LabAsset {
+  id         String    @id @default(cuid())
+  room       String
+  assetTag   String    @unique
+  name       String
+  category   String
+  status     String    @default("WORKING")
+  amcExpiry  DateTime?
+  budgetCost Float     @default(0)
+  ticketNote String    @default("")
+  updatedAt  DateTime  @updatedAt
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorName  String
+  actorRole  String
+  action     String
+  entityType String
+  entityId   String
+  summary    String
+  createdAt  DateTime @default(now())
+}

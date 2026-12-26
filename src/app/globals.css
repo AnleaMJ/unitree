@@ -1,0 +1,97 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+  --color-canvas: #f6f7f9;
+  --color-surface: #ffffff;
+  --color-ink: #102a43;
+  --color-muted: #52606d;
+  --color-line: #e3e7ec;
+  --color-navy-700: #244768;
+  --color-teal-700: #0f766e;
+  --color-teal-600: #0d9488;
+  --color-teal-100: #ccfbf1;
+  --color-teal-50: #f0fdfa;
+  --color-accent: #0f766e;
+  color-scheme: light;
+}
+
+.dark {
+  --color-canvas: #0b131e;
+  --color-surface: #111c2b;
+  --color-ink: #e6edf5;
+  --color-muted: #93a4b7;
+  --color-line: #213247;
+  --color-navy-700: #7da6cf;
+  --color-teal-700: #14b8a6;
+  --color-teal-600: #2dd4bf;
+  --color-teal-100: #134e4a;
+  --color-teal-50: #0e2a2d;
+  --color-accent: #14b8a6;
+  color-scheme: dark;
+}
+
+html,
+body {
+  background-color: var(--color-canvas);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Recharts dark mode polish */
+.dark .recharts-cartesian-grid line {
+  stroke: #1e2f44 !important;
+}
+.dark .recharts-text {
+  fill: #93a4b7 !important;
+}
+.dark .recharts-default-tooltip {
+  background-color: #111c2b !important;
+  border-color: #213247 !important;
+  color: #e6edf5 !important;
+}
+.dark .recharts-tooltip-label,
+.dark .recharts-tooltip-item {
+  color: #e6edf5 !important;
+}
+
+/* Native select option legibility in dark mode */
+.dark select option {
+  background-color: #111c2b;
+  color: #e6edf5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}
+
+@media print {
+  aside,
+  header .no-print,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    margin: 0 !important;
+    padding: 0 !important;
+  }
+  body {
+    background: #ffffff !important;
+    color: #102a43 !important;
+  }
+}

@@ -1,0 +1,160 @@
+// SFIT AIML Hub — Prisma Schema
+// Uses SQLite for zero-config free local demo.
+// To deploy with PostgreSQL (on-prem SFIT server or free Neon/Supabase),
+// simply change provider to "postgresql" and update DATABASE_URL in .env.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model AcademicTerm {
+  id          String            @id @default(cuid())
+  label       String            @unique
+  shortLabel  String
+  startDate   DateTime
+  endDate     DateTime
+  isActive    Boolean           @default(false)
+  activities  StudentActivity[]
+  tasks       HodTask[]
+  createdAt   DateTime          @default(now())
+}
+
+model StaffUser {
+  id           String            @id @default(cuid())
+  name         String
+  email        String            @unique
+  role         String            // HOD | FACULTY | LAB_ASST | CLERK
+  designation  String
+  portfolio    String
+  initials     String
+  ownedTasks   HodTask[]         @relation("TaskOwner")
+  reviewedActs StudentActivity[] @relation("ActivityReviewer")
+  createdAt    DateTime          @default(now())
+}
+
+model Student {
+  id            String            @id @default(cuid()) // Immutable UUID — never use rollNo as PK
+  pid           String            @unique
+  rollNo        String
+  name          String
+  email         String            @unique
+  year          String            // SE | TE | BE
+  division      String            // A
+  batch         String            // B1 | B2 | B3
+  admissionType String            // CAP | DSE | TFWS | IL
+  mentorName    String
+  cgpa          Float
+  attendancePct Float
+  backlogCount  Int               @default(0)
+  activities    StudentActivity[]
+  outcomes      StudentOutcome[]
+  createdAt     DateTime          @default(now())
+  updatedAt     DateTime          @updatedAt
+}
+
+model RubricRule {
+  id            String            @id @default(cuid())
+  category      String
+  subType       String            @unique
+  basePoints    Float
+  semesterCap   Float
+  levelOptions  String            // JSON array: [{ label, multiplier }]
+  proofRequired String
+  isActive      Boolean           @default(true)
+  sortOrder     Int               @default(0)
+  activities    StudentActivity[]
+  updatedAt     DateTime          @updatedAt
+}
+
+model StudentActivity {
+  id           String       @id @default(cuid())
+  studentId    String
+  student      Student      @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  termId       String
+  term         AcademicTerm @relation(fields: [termId], references: [id], onDelete: Cascade)
+  ruleId       String
+  rule         RubricRule   @relation(fields: [ruleId], references: [id])
+  title        String
+  organizer    String
+  domain       String       // GenAI | Computer Vision | NLP | Data Analytics | MLOps | IoT | Core
+  level        String       // Matches RubricRule.levelOptions label
+  multiplier   Float
+  eventDate    DateTime
+  proofUrl     String
+  status       String       @default("PENDING") // PENDING | APPROVED | REJECTED | NEEDS_FIX
+  reviewerId   String?
+  reviewer     StaffUser?   @relation("ActivityReviewer", fields: [reviewerId], references: [id])
+  reviewNote   String       @default("")
+  source       String       @default("MANUAL") // MANUAL | GOOGLE_FORM | CSV_IMPORT
+  dedupKey     String       @unique
+  createdAt    DateTime     @default(now())
+  reviewedAt   DateTime?
+}
+
+model HodTask {
+  id            String       @id @default(cuid())
+  termId        String
+  term          AcademicTerm @relation(fields: [termId], references: [id], onDelete: Cascade)
+  title         String
+  category      String       // Academic | Committee | Accreditation | Event | Infrastructure | T&P | Admin
+  ownerId       String
+  owner         StaffUser    @relation("TaskOwner", fields: [ownerId], references: [id])
+  dueDate       DateTime
+  priority      String       @default("MEDIUM") // HIGH | MEDIUM | LOW
+  status        String       @default("NOT_STARTED") // NOT_STARTED | IN_PROGRESS | BLOCKED | AWAITING_REVIEW | DONE
+  evidenceNote  String       @default("")
+  sourceMeeting String       @default("")
+  createdAt     DateTime     @default(now())
+  updatedAt     DateTime     @updatedAt
+}
+
+model StudentOutcome {
+  id           String   @id @default(cuid())
+  studentId    String
+  student      Student  @relation(fields: [studentId], references: [id], onDelete: Cascade)
+  type         String   // PROJECT | INTERNSHIP | PLACEMENT | HIGHER_STUDIES
+  title        String
+  organization String
+  domain       String
+  status       String   // ONGOING | COMPLETED | OFFERED | ADMITTED | NOC_ISSUED
+  valueLabel   String   @default("") // e.g. "8.5 LPA" or "₹15,000/mo" or "MS AI"
+  proofUrl     String   @default("")
+  verified     Boolean  @default(false)
+  guideName    String   @default("")
+  createdAt    DateTime @default(now())
+}
+
+model LabAsset {
+  id         String    @id @default(cuid())
+  room       String    // Lab-320 | Lab-321 | Smart Classroom-322 | Seminar Room
+  assetTag   String    @unique
+  name       String
+  category   String    // GPU Workstation | Desktop PC | Display | Networking | Software License | IoT Kit
+  status     String    @default("WORKING") // WORKING | UNDER_REPAIR | ATTENTION
+  amcExpiry  DateTime?
+  budgetCost Float     @default(0)
+  ticketNote String    @default("")
+  updatedAt  DateTime  @updatedAt
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @updatedAt
+}
+
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorName  String
+  actorRole  String
+  action     String
+  entityType String
+  entityId   String
+  summary    String
+  createdAt  DateTime @default(now())
+}
