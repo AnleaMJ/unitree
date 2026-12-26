@@ -142,7 +142,7 @@ async function main() {
       email: "omkar.aiml@sfit.ac.in",
       role: "LAB_ASST",
       designation: "Lab Assistant",
-      portfolio: "Practicals & Smart Classroom-322",
+      portfolio: "Lab-314",
       initials: "OM",
     },
   });
