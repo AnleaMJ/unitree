@@ -200,21 +200,22 @@ function layoutStructured3D(nodes: GraphNode[], edges: GraphEdge[], compact: boo
     );
   });
 
-  // 6. Students positioned on an airy Fibonacci sphere halo around the central categories!
+  // 6. Students positioned as a LOOSE, airy hollow crystal-lattice sphere (each crystal independently visible!)
   const students = nodes.filter((n) => n.group === "student" || n.group === "risk");
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
   students.forEach((st, i) => {
     const t = students.length > 1 ? i / (students.length - 1) : 0.5;
-    const yNorm = 1 - t * 2; // 1 to -1
+    const yNorm = 1 - t * 2;
     const ringR = Math.sqrt(Math.max(0, 1 - yNorm * yNorm));
     const theta = goldenAngle * i;
     const isRisk = st.group === "risk";
-    const shellR = (isRisk ? 215 : 168 + (i % 3) * 24) * S;
+    // Wide, loose outer lattice spacing so every crystal is independently visible
+    const shellR = (isRisk ? 285 : 235 + (i % 2) * 32) * S;
     make(
       st,
-      Math.cos(theta) * ringR * shellR,
-      yNorm * (isRisk ? 130 : 108) * S + (isRisk ? 40 * S : -8 * S),
-      Math.sin(theta) * ringR * shellR
+      Math.cos(theta) * ringR * shellR * 1.12,
+      yNorm * (isRisk ? 195 : 170) * S,
+      Math.sin(theta) * ringR * shellR * 1.12
     );
   });
 
@@ -376,7 +377,7 @@ export function KnowledgeGraph({
       const cosP = Math.cos(st.pitch);
       const sinP = Math.sin(st.pitch);
       const focal = 680 * st.zoom;
-      const camZ = 640;
+      const camZ = 760;
       const cx = w / 2;
       const cy = h / 2;
 
@@ -512,36 +513,67 @@ export function KnowledgeGraph({
           ctx!.shadowBlur = isHovered ? 24 : 18;
         }
 
-        // Solid 3D shaded orb
-        const orb = ctx!.createRadialGradient(
-          n.sx - n.r * 0.3,
-          n.sy - n.r * 0.3,
-          n.r * 0.1,
-          n.sx,
-          n.sy,
-          n.r + (isHovered ? 2 : 0)
-        );
-        orb.addColorStop(0, dark ? "#FFFFFF" : baseColor);
-        orb.addColorStop(0.28, baseColor);
-        orb.addColorStop(1, baseColor);
-
-        ctx!.beginPath();
-        ctx!.arc(n.sx, n.sy, n.r + (isHovered ? 2.5 : 0), 0, Math.PI * 2);
-        ctx!.fillStyle = dark && (isHubNode(n) || n.group === "category") ? orb : baseColor;
-        ctx!.fill();
-
-        if (n.dashed) {
-          ctx!.shadowBlur = 0;
-          ctx!.setLineDash([3, 2]);
-          ctx!.strokeStyle = dark ? "#F8FAFC" : "#102A43";
-          ctx!.lineWidth = 1.2;
+        // Draw nodes: hollow faceted crystal-lattice vertices for students/risk, solid glowing 3D orbs for hubs/clusters
+        const isCrystal = n.group === "student" || n.group === "risk";
+        if (isCrystal) {
+          const cr = Math.max(4.5, n.r * 1.25) + (isHovered ? 3 : 0);
+          ctx!.beginPath();
+          // Hollow 3D octahedron / diamond crystal outline
+          ctx!.moveTo(n.sx, n.sy - cr);
+          ctx!.lineTo(n.sx + cr * 0.86, n.sy);
+          ctx!.lineTo(n.sx, n.sy + cr);
+          ctx!.lineTo(n.sx - cr * 0.86, n.sy);
+          ctx!.closePath();
+          // Empty transparent core with crisp colored lattice border
+          ctx!.fillStyle = dark ? "rgba(10,16,25,0.22)" : "rgba(255,255,255,0.25)";
+          ctx!.fill();
+          ctx!.lineWidth = isHovered ? 2.2 : 1.35;
+          if (n.dashed) ctx!.setLineDash([2.5, 2]);
+          ctx!.strokeStyle = baseColor;
           ctx!.stroke();
           ctx!.setLineDash([]);
-        } else if (isHovered || isHubNode(n)) {
-          ctx!.shadowBlur = 0;
-          ctx!.strokeStyle = dark ? "rgba(255,255,255,0.75)" : "rgba(16,42,67,0.4)";
-          ctx!.lineWidth = 1.4;
+
+          // Subtle internal crystal facet lines pointing outward from center
+          ctx!.beginPath();
+          ctx!.moveTo(n.sx - cr * 0.86, n.sy);
+          ctx!.lineTo(n.sx + cr * 0.86, n.sy);
+          ctx!.moveTo(n.sx, n.sy - cr);
+          ctx!.lineTo(n.sx, n.sy + cr);
+          ctx!.lineWidth = 0.6;
+          ctx!.strokeStyle = dark ? "rgba(226,232,240,0.28)" : "rgba(16,42,67,0.22)";
           ctx!.stroke();
+        } else {
+          // Solid 3D shaded orb
+          const orb = ctx!.createRadialGradient(
+            n.sx - n.r * 0.3,
+            n.sy - n.r * 0.3,
+            n.r * 0.1,
+            n.sx,
+            n.sy,
+            n.r + (isHovered ? 2 : 0)
+          );
+          orb.addColorStop(0, dark ? "#FFFFFF" : baseColor);
+          orb.addColorStop(0.28, baseColor);
+          orb.addColorStop(1, baseColor);
+
+          ctx!.beginPath();
+          ctx!.arc(n.sx, n.sy, n.r + (isHovered ? 2.5 : 0), 0, Math.PI * 2);
+          ctx!.fillStyle = dark && (isHubNode(n) || n.group === "category") ? orb : baseColor;
+          ctx!.fill();
+
+          if (n.dashed) {
+            ctx!.shadowBlur = 0;
+            ctx!.setLineDash([3, 2]);
+            ctx!.strokeStyle = dark ? "#F8FAFC" : "#102A43";
+            ctx!.lineWidth = 1.2;
+            ctx!.stroke();
+            ctx!.setLineDash([]);
+          } else if (isHovered || isHubNode(n)) {
+            ctx!.shadowBlur = 0;
+            ctx!.strokeStyle = dark ? "rgba(255,255,255,0.75)" : "rgba(16,42,67,0.4)";
+            ctx!.lineWidth = 1.4;
+            ctx!.stroke();
+          }
         }
         ctx!.restore();
       }
