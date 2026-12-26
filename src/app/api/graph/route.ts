@@ -170,7 +170,7 @@ export async function GET(req: NextRequest) {
     if (catIds[0]) edges.push({ source: oid, target: catIds[0], weight: 1, tone: "accent" });
   }
 
-  // 5. Faculty task cluster (connected gently to cohorts)
+  // 5. SEPARATE FACULTY & STAFF CLUSTER (bottom-left constellation!)
   const tasksByOwner = new Map<string, number>();
   const overdueByOwner = new Map<string, number>();
   const now = new Date();
@@ -181,27 +181,37 @@ export async function GET(req: NextRequest) {
       overdueByOwner.set(t.ownerId, (overdueByOwner.get(t.ownerId) ?? 0) + 1);
     }
   }
-  for (const stf of staff) {
-    const count = tasksByOwner.get(stf.id) ?? 0;
-    const od = overdueByOwner.get(stf.id) ?? 0;
-    if (count === 0) continue;
+  const activeStaff = staff.filter((stf) => (tasksByOwner.get(stf.id) ?? 0) > 0);
+  if (activeStaff.length > 0) {
     nodes.push({
-      id: `fac-${stf.id}`,
-      label: stf.name.replace("Prof. (Dr.) ", "Dr. "),
-      count,
+      id: "hub-faculty",
+      label: "Professors & Staff",
+      count: tasks.length,
       group: "faculty",
-      meta: `${count} assigned tasks${od ? ` · ${od} overdue` : ""}`,
+      meta: `${activeStaff.length} faculty/staff · ${tasks.length} semester tasks`,
       href: "/tasks",
     });
-    edges.push({
-      source: `fac-${stf.id}`,
-      target: "cohort-TE",
-      weight: count,
-      tone: od > 0 ? "alert" : "default",
-    });
+    for (const stf of activeStaff) {
+      const count = tasksByOwner.get(stf.id) ?? 0;
+      const od = overdueByOwner.get(stf.id) ?? 0;
+      nodes.push({
+        id: `fac-${stf.id}`,
+        label: stf.name.replace("Prof. (Dr.) ", "Dr. "),
+        count,
+        group: "faculty",
+        meta: `${count} assigned tasks${od ? ` · ${od} overdue` : ""}`,
+        href: "/tasks",
+      });
+      edges.push({
+        source: "hub-faculty",
+        target: `fac-${stf.id}`,
+        weight: count,
+        tone: od > 0 ? "alert" : "default",
+      });
+    }
   }
 
-  // 6. Labs cluster
+  // 6. SEPARATE LABS & ROOMS CLUSTER (bottom-right constellation!)
   const roomsMap = new Map<string, { total: number; issues: number }>();
   for (const a of assets) {
     const prev = roomsMap.get(a.room) ?? { total: 0, issues: 0 };
@@ -209,20 +219,28 @@ export async function GET(req: NextRequest) {
     if (a.status !== "WORKING") prev.issues += 1;
     roomsMap.set(a.room, prev);
   }
-  for (const [room, info] of roomsMap.entries()) {
+  if (roomsMap.size > 0) {
     nodes.push({
-      id: `room-${room}`,
-      label: room,
-      count: info.total,
+      id: "hub-rooms",
+      label: "Labs & Rooms",
+      count: assets.length,
       group: "room",
-      meta: info.issues > 0 ? `${info.issues} open ticket / attention` : "Healthy",
+      meta: `${roomsMap.size} AIML rooms · ${assets.filter((a) => a.status !== "WORKING").length} attention/tickets`,
       href: "/operations?tab=labs",
     });
-    if (catIds[1]) {
+    for (const [room, info] of roomsMap.entries()) {
+      nodes.push({
+        id: `room-${room}`,
+        label: room,
+        count: info.total,
+        group: "room",
+        meta: info.issues > 0 ? `${info.issues} open ticket / attention` : "Healthy",
+        href: "/operations?tab=labs",
+      });
       edges.push({
-        source: `room-${room}`,
-        target: catIds[1],
-        weight: 1,
+        source: "hub-rooms",
+        target: `room-${room}`,
+        weight: info.total,
         tone: info.issues > 0 ? "alert" : "default",
       });
     }

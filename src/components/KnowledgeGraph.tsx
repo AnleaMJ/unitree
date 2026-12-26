@@ -66,29 +66,33 @@ const GROUP_COLORS_LIGHT: Record<string, string> = {
 
 // Organic constellation cluster anchors (normalized -1..1 offsets from center)
 const CLUSTER_ANCHORS: Record<string, [number, number]> = {
-  hub: [0, 0],
-  category: [0, -0.05], // Biggest central cluster!
-  domain: [0.22, -0.32],
-  student: [-0.04, 0.08],
-  cohort: [-0.42, -0.18],
-  outcome: [0.42, -0.16],
-  faculty: [-0.36, 0.28],
-  room: [0.38, 0.28],
-  status: [0.16, 0.34],
-  risk: [-0.18, 0.38],
-  rule: [0.08, -0.32],
+  hub: [0, -0.04],
+  category: [0, -0.08], // Biggest central cluster!
+  domain: [0.18, -0.34],
+  student: [0, 0.04],
+  cohort: [-0.34, -0.32],
+  outcome: [0.38, -0.28],
+  faculty: [-0.66, 0.32], // Separate Professors cluster!
+  room: [0.66, 0.32],     // Separate Labs & Rooms cluster!
+  status: [0.12, 0.34],
+  risk: [-0.14, 0.38],
+  rule: [0.06, -0.32],
 };
 
-function isMajorGroup(group: string): boolean {
-  return group === "hub" || group === "category" || group === "cohort" || group === "outcome" || group === "room";
+function isMajorGroup(nodeOrGroup: string | GraphNode): boolean {
+  if (typeof nodeOrGroup !== "string") {
+    if (nodeOrGroup.id.startsWith("hub-")) return true;
+    return isMajorGroup(nodeOrGroup.group);
+  }
+  return nodeOrGroup === "hub" || nodeOrGroup === "category" || nodeOrGroup === "cohort" || nodeOrGroup === "outcome" || nodeOrGroup === "room";
 }
 
 function computeRadius(node: GraphNode, maxCount: number, degree: number): number {
-  if (node.group === "hub") return 18;
+  if (node.group === "hub" || node.id.startsWith("hub-")) return 18;
   const freqFactor = Math.sqrt(Math.max(0, node.count) / Math.max(1, maxCount));
   const degFactor = Math.sqrt(Math.max(1, degree)) * 1.45;
   if (node.group === "category") return Math.min(19, 9 + freqFactor * 8 + degFactor * 0.45);
-  if (isMajorGroup(node.group)) return Math.min(15, 7 + freqFactor * 6 + degFactor * 0.35);
+  if (isMajorGroup(node)) return Math.min(15, 7 + freqFactor * 6 + degFactor * 0.35);
   if (node.group === "student") return Math.min(9.5, 3.6 + freqFactor * 4.5 + degFactor * 0.25);
   return Math.min(12, 5 + freqFactor * 5.5);
 }
@@ -332,7 +336,14 @@ export function KnowledgeGraph({
           const [ax, ay] = CLUSTER_ANCHORS[n.group] ?? [0, 0];
           const tx = cx + ax * spreadX;
           const ty = cy + ay * spreadY;
-          const g = n.group === "hub" ? 0.05 : n.group === "category" ? 0.025 : 0.014;
+          const g =
+            n.group === "hub" || n.id.startsWith("hub-")
+              ? 0.065
+              : n.group === "faculty" || n.group === "room"
+              ? 0.04
+              : n.group === "category"
+              ? 0.025
+              : 0.014;
           n.vx += (tx - n.x) * g * step;
           n.vy += (ty - n.y) * g * step;
           n.vx *= 0.82;
@@ -420,7 +431,7 @@ export function KnowledgeGraph({
         const isNeighbor = st.hoverId ? neighborSet.has(n.id) : false;
         const dim = st.hoverId && !isNeighbor;
         const baseColor = n.color ?? palette[n.group] ?? "#14B8A6";
-        const major = isMajorGroup(n.group);
+        const major = isMajorGroup(n);
 
         ctx!.save();
         ctx!.globalAlpha = dim ? 0.14 : 1;
