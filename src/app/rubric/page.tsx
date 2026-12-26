@@ -39,27 +39,31 @@ export default function RubricPage() {
   const rubricGraph = React.useMemo<{ nodes: GraphNode[]; edges: GraphEdge[] }>(() => {
     const activeCount = rules.filter((r) => r.isActive).length;
     const nodes: GraphNode[] = [
-      { id: "hub-rubric", label: "Scoring Rubric", count: activeCount, group: "hub", meta: `${rules.length} total rules (${activeCount} active)` },
+      { id: "hub-rubric", label: "Rubric Framework", count: activeCount, group: "hub", meta: `${rules.length} active broad rule weights` },
     ];
     const edges: GraphEdge[] = [];
-    const seenCat = new Map<string, number>();
+    const seenCat = new Map<string, { capSum: number; ruleCount: number }>();
     for (const r of rules) {
-      seenCat.set(r.category, (seenCat.get(r.category) ?? 0) + (r.isActive ? r.semesterCap : 0));
+      const prev = seenCat.get(r.category) ?? { capSum: 0, ruleCount: 0 };
+      prev.capSum += r.isActive ? r.semesterCap : 0;
+      prev.ruleCount += 1;
+      seenCat.set(r.category, prev);
     }
-    for (const [cat, capSum] of seenCat.entries()) {
-      nodes.push({ id: `rcat-${cat}`, label: cat, count: capSum, group: "category", meta: `Combined semester cap: ${capSum} pts` });
-      edges.push({ source: "hub-rubric", target: `rcat-${cat}`, weight: Math.max(1, Math.round(capSum / 10)), tone: "accent" });
-    }
-    for (const r of rules) {
+    const catKeys = Array.from(seenCat.keys());
+    for (let i = 0; i < catKeys.length; i++) {
+      const cat = catKeys[i];
+      const info = seenCat.get(cat)!;
       nodes.push({
-        id: `r-${r.id}`,
-        label: r.subType,
-        count: r.basePoints,
-        group: r.isActive ? "rule" : "status",
-        dashed: !r.isActive,
-        meta: `Base: ${r.basePoints} pts · Sem cap: ${r.semesterCap} pts${r.isActive ? "" : " (Paused)"}`,
+        id: `rcat-${cat}`,
+        label: cat,
+        count: info.capSum,
+        group: "category",
+        meta: `${info.ruleCount} rule(s) · Combined sem cap: ${info.capSum} pts`,
       });
-      edges.push({ source: `rcat-${r.category}`, target: `r-${r.id}`, weight: Math.max(1, Math.round(r.basePoints / 5)) });
+      edges.push({ source: "hub-rubric", target: `rcat-${cat}`, weight: Math.max(1, Math.round(info.capSum / 12)), tone: "accent" });
+      if (catKeys.length > 2) {
+        edges.push({ source: `rcat-${cat}`, target: `rcat-${catKeys[(i + 1) % catKeys.length]}`, weight: 1 });
+      }
     }
     return { nodes, edges };
   }, [rules]);

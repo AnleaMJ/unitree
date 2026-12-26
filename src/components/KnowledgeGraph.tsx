@@ -7,9 +7,9 @@ import { useApp } from "./AppContext";
 export interface GraphNode {
   id: string;
   label: string;
-  count: number; // Displayed directly as numbered frequency badge / inside node
-  group: string; // hub | cohort | category | domain | status | faculty | student | room | outcome | rule | risk
-  meta?: string; // Subtitle shown in hover inspector
+  count: number;
+  group: string; // hub | category | cohort | student | faculty | room | outcome | status | risk | domain | rule
+  meta?: string;
   href?: string;
   studentId?: string;
   color?: string;
@@ -19,7 +19,7 @@ export interface GraphNode {
 export interface GraphEdge {
   source: string;
   target: string;
-  weight?: number; // Scales edge stroke width
+  weight?: number;
   tone?: "default" | "alert" | "accent";
   label?: string;
 }
@@ -30,42 +30,67 @@ interface SimNode extends GraphNode {
   vx: number;
   vy: number;
   radius: number;
+  degree: number;
   fx?: number | null;
   fy?: number | null;
 }
 
+// Crisp Obsidian-inspired palette (jewel tones against deep obsidian canvas)
 const GROUP_COLORS_DARK: Record<string, string> = {
-  hub: "#14B8A6",
+  hub: "#2DD4BF",
+  category: "#14B8A6",
   cohort: "#38BDF8",
-  category: "#2DD4BF",
-  domain: "#818CF8",
-  status: "#FBBF24",
+  student: "#A78BFA",
   faculty: "#60A5FA",
-  student: "#34D399",
-  room: "#A78BFA",
+  room: "#C084FC",
   outcome: "#4ADE80",
-  rule: "#22D3EE",
+  status: "#FBBF24",
   risk: "#F87171",
+  domain: "#818CF8",
+  rule: "#22D3EE",
 };
 
 const GROUP_COLORS_LIGHT: Record<string, string> = {
   hub: "#0F766E",
-  cohort: "#0284C7",
   category: "#0D9488",
-  domain: "#4F46E5",
+  cohort: "#0284C7",
+  student: "#7C3AED",
+  faculty: "#2563EB",
+  room: "#9333EA",
+  outcome: "#16A34A",
   status: "#D97706",
-  faculty: "#1D4ED8",
-  student: "#059669",
-  room: "#7C3AED",
-  outcome: "#15803D",
-  rule: "#0E7490",
   risk: "#DC2626",
+  domain: "#4F46E5",
+  rule: "#0891B2",
 };
 
-function computeRadius(node: GraphNode, maxCount: number): number {
-  if (node.group === "hub") return 34;
-  const ratio = Math.sqrt(Math.max(0, node.count) / Math.max(1, maxCount));
-  return 14 + ratio * 16;
+// Organic constellation cluster anchors (normalized -1..1 offsets from center)
+const CLUSTER_ANCHORS: Record<string, [number, number]> = {
+  hub: [0, 0],
+  category: [0, -0.05], // Biggest central cluster!
+  domain: [0.22, -0.32],
+  student: [-0.04, 0.08],
+  cohort: [-0.42, -0.18],
+  outcome: [0.42, -0.16],
+  faculty: [-0.36, 0.28],
+  room: [0.38, 0.28],
+  status: [0.16, 0.34],
+  risk: [-0.18, 0.38],
+  rule: [0.08, -0.32],
+};
+
+function isMajorGroup(group: string): boolean {
+  return group === "hub" || group === "category" || group === "cohort" || group === "outcome" || group === "room";
+}
+
+function computeRadius(node: GraphNode, maxCount: number, degree: number): number {
+  if (node.group === "hub") return 18;
+  const freqFactor = Math.sqrt(Math.max(0, node.count) / Math.max(1, maxCount));
+  const degFactor = Math.sqrt(Math.max(1, degree)) * 1.45;
+  if (node.group === "category") return Math.min(19, 9 + freqFactor * 8 + degFactor * 0.45);
+  if (isMajorGroup(node.group)) return Math.min(15, 7 + freqFactor * 6 + degFactor * 0.35);
+  if (node.group === "student") return Math.min(9.5, 3.6 + freqFactor * 4.5 + degFactor * 0.25);
+  return Math.min(12, 5 + freqFactor * 5.5);
 }
 
 export function KnowledgeGraph({
@@ -73,7 +98,7 @@ export function KnowledgeGraph({
   subtitle,
   nodes,
   edges,
-  height = 430,
+  height = 460,
   onNodeClick,
   showSearch = true,
   legendGroups,
@@ -105,6 +130,7 @@ export function KnowledgeGraph({
     dragMoved: boolean;
     width: number;
     height: number;
+    time: number;
   }>({
     nodes: [],
     edges: [],
@@ -120,6 +146,7 @@ export function KnowledgeGraph({
     dragMoved: false,
     width: 800,
     height,
+    time: 0,
   });
 
   const [hovered, setHovered] = useState<GraphNode | null>(null);
@@ -146,55 +173,62 @@ export function KnowledgeGraph({
     const seen = Array.from(new Set(nodes.map((n) => n.group)));
     const labelMap: Record<string, string> = {
       hub: "Core hub",
+      category: "Broad categories",
       cohort: "Cohorts",
-      category: "Categories",
-      domain: "AI domains",
+      domain: "Themes",
       status: "Statuses",
       faculty: "Faculty / staff",
       student: "Students",
-      room: "Rooms / labs",
+      room: "Labs / rooms",
       outcome: "Outcomes",
-      rule: "Rubric rules",
-      risk: "Alerts / risks",
+      rule: "Weight groups",
+      risk: "Attention / risk",
     };
     return seen.map((k) => ({ key: k, label: labelMap[k] ?? k }));
   }, [nodes, legendGroups]);
 
-  // Seed / update simulation positions smoothly when data changes
+  // Seed organic constellation positions clustered by group
   useEffect(() => {
     const st = simRef.current;
     const prevMap = new Map(st.nodes.map((n) => [n.id, n]));
     const maxCount = Math.max(1, ...visibleData.activeNodes.map((n) => n.count));
+    const degMap = new Map<string, number>();
+    for (const e of visibleData.activeEdges) {
+      degMap.set(e.source, (degMap.get(e.source) ?? 0) + 1);
+      degMap.set(e.target, (degMap.get(e.target) ?? 0) + 1);
+    }
+
     const cx = st.width / 2;
     const cy = st.height / 2;
+    const spreadX = st.width * 0.44;
+    const spreadY = st.height * 0.40;
 
-    const total = visibleData.activeNodes.length;
-    st.nodes = visibleData.activeNodes.map((n, idx) => {
+    st.nodes = visibleData.activeNodes.map((n) => {
       const prev = prevMap.get(n.id);
-      const radius = computeRadius(n, maxCount);
+      const degree = degMap.get(n.id) ?? 0;
+      const radius = computeRadius(n, maxCount, degree);
       if (prev) {
-        return { ...n, x: prev.x, y: prev.y, vx: prev.vx * 0.4, vy: prev.vy * 0.4, radius };
+        return { ...n, x: prev.x, y: prev.y, vx: prev.vx * 0.35, vy: prev.vy * 0.35, radius, degree };
       }
-      if (n.group === "hub") {
-        return { ...n, x: cx, y: cy, vx: 0, vy: 0, radius };
-      }
-      const angle = (idx / Math.max(1, total - 1)) * Math.PI * 2;
-      const distX = (n.group === "category" || n.group === "cohort" || n.group === "status" ? 135 : 195);
-      const distY = (n.group === "category" || n.group === "cohort" || n.group === "status" ? 78 : 112);
+      const [ax, ay] = CLUSTER_ANCHORS[n.group] ?? [0, 0];
+      const jitter = n.group === "category" ? 115 : n.group === "student" ? 150 : 62;
+      const a = Math.random() * Math.PI * 2;
+      const r = Math.random() * jitter;
       return {
         ...n,
-        x: cx + Math.cos(angle) * Math.min(distX, st.width * 0.38) + (Math.random() - 0.5) * 16,
-        y: cy + Math.sin(angle) * Math.min(distY, st.height * 0.32) + (Math.random() - 0.5) * 14,
+        x: cx + ax * spreadX + Math.cos(a) * r,
+        y: cy + ay * spreadY + Math.sin(a) * r,
         vx: 0,
         vy: 0,
         radius,
+        degree,
       };
     });
     st.edges = visibleData.activeEdges;
     st.alpha = 1;
   }, [visibleData, reheatTick]);
 
-  // Main physics + canvas render loop
+  // Physics + authentic Obsidian Canvas render loop
   useEffect(() => {
     const canvas = canvasRef.current;
     const wrap = wrapRef.current;
@@ -229,15 +263,19 @@ export function KnowledgeGraph({
 
     function tick() {
       const st = simRef.current;
+      st.time += 0.015;
       const { nodes: ns, edges: es, width: w, height: h } = st;
       const byId = new Map(ns.map((n) => [n.id, n]));
 
-      // Force simulation step
-      if (st.alpha > 0.008) {
+      // Force simulation (clustered Obsidian physics!)
+      if (st.alpha > 0.006) {
         const cx = w / 2;
         const cy = h / 2;
+        const spreadX = w * 0.42;
+        const spreadY = h * 0.36;
         const step = reducedMotion ? 0.9 : st.alpha;
-        const repulsion = ns.length > 45 ? 1900 : 2800;
+        const dense = ns.length > 35;
+        const repulsion = dense ? 980 : 1750;
 
         // Pairwise repulsion
         for (let i = 0; i < ns.length; i++) {
@@ -253,23 +291,16 @@ export function KnowledgeGraph({
               d2 = 4;
             }
             const dist = Math.sqrt(d2);
-            const minGap = a.radius + b.radius + 26;
-            const force = (repulsion / d2) * step + (dist < minGap ? (minGap - dist) * 0.25 : 0);
+            const minGap = a.radius + b.radius + (dense ? 12 : 24);
+            const force = (repulsion / d2) * step + (dist < minGap ? (minGap - dist) * 0.28 : 0);
             const fx = (dx / dist) * force;
             const fy = (dy / dist) * force;
-            if (a.fx == null) {
-              a.vx -= fx;
-              a.vy -= fy;
-            }
-            if (b.fx == null) {
-              b.vx += fx;
-              b.vy += fy;
-            }
+            if (a.fx == null) { a.vx -= fx; a.vy -= fy; }
+            if (b.fx == null) { b.vx += fx; b.vy += fy; }
           }
         }
 
-        // Spring attraction along edges (slightly tighter vertically so wide cards fit comfortably)
-        const compact = h < 440;
+        // Spring attraction along links (pulls clusters organically together!)
         for (const e of es) {
           const a = byId.get(e.source);
           const b = byId.get(e.target);
@@ -277,25 +308,19 @@ export function KnowledgeGraph({
           const dx = b.x - a.x;
           const dy = b.y - a.y;
           const dist = Math.max(1, Math.sqrt(dx * dx + dy * dy));
-          const ideal = (a.group === "hub" || b.group === "hub" ? (compact ? 102 : 128) : (compact ? 78 : 96)) + (a.radius + b.radius) * 0.35;
-          const f = (dist - ideal) * 0.05 * step;
+          const sameCluster = a.group === b.group || (a.group === "category" && b.group === "student") || (b.group === "category" && a.group === "student");
+          const ideal = sameCluster ? (dense ? 46 : 64) : dense ? 92 : 108;
+          const strength = sameCluster ? 0.068 : 0.032;
+          const f = (dist - ideal) * strength * step;
           const fx = (dx / dist) * f;
           const fy = (dy / dist) * f;
-          if (a.fx == null) {
-            a.vx += fx;
-            a.vy += fy;
-          }
-          if (b.fx == null) {
-            b.vx -= fx;
-            b.vy -= fy;
-          }
+          if (a.fx == null) { a.vx += fx; a.vy += fy; }
+          if (b.fx == null) { b.vx -= fx; b.vy -= fy; }
         }
 
-        // Elliptical center gravity + velocity integration + soft boundary padding (keeps labels inside canvas!)
-        const padX = 68;
-        const padTop = 36;
-        const padBottom = 38;
-        const gravYMult = compact ? 2.4 : 1.35;
+        // Soft cluster-anchor gravity + elliptical bounds
+        const padX = 34;
+        const padY = 28;
         for (const n of ns) {
           if (n.fx != null && n.fy != null) {
             n.x = n.fx;
@@ -304,28 +329,27 @@ export function KnowledgeGraph({
             n.vy = 0;
             continue;
           }
-          const grav = n.group === "hub" ? 0.08 : 0.015;
-          n.vx += (cx - n.x) * grav * step;
-          n.vy += (cy - n.y) * grav * gravYMult * step;
-          n.vx *= 0.80;
-          n.vy *= 0.80;
+          const [ax, ay] = CLUSTER_ANCHORS[n.group] ?? [0, 0];
+          const tx = cx + ax * spreadX;
+          const ty = cy + ay * spreadY;
+          const g = n.group === "hub" ? 0.05 : n.group === "category" ? 0.025 : 0.014;
+          n.vx += (tx - n.x) * g * step;
+          n.vy += (ty - n.y) * g * step;
+          n.vx *= 0.82;
+          n.vy *= 0.82;
           n.x += n.vx;
           n.y += n.vy;
 
-          const minX = n.radius + padX;
-          const maxX = w - n.radius - padX;
-          const minY = n.radius + padTop;
-          const maxY = h - n.radius - padBottom;
-          if (n.x < minX) { n.x = minX; n.vx *= -0.25; }
-          if (n.x > maxX) { n.x = maxX; n.vx *= -0.25; }
-          if (n.y < minY) { n.y = minY; n.vy *= -0.25; }
-          if (n.y > maxY) { n.y = maxY; n.vy *= -0.25; }
+          if (n.x < n.radius + padX) { n.x = n.radius + padX; n.vx *= -0.3; }
+          if (n.x > w - n.radius - padX) { n.x = w - n.radius - padX; n.vx *= -0.3; }
+          if (n.y < n.radius + padY) { n.y = n.radius + padY; n.vy *= -0.3; }
+          if (n.y > h - n.radius - padY) { n.y = h - n.radius - padY; n.vy *= -0.3; }
         }
 
-        st.alpha *= reducedMotion ? 0.5 : 0.986;
+        st.alpha *= reducedMotion ? 0.5 : 0.988;
       }
 
-      // Build hover neighbor set
+      // Hover neighbor lookup
       const neighborSet = new Set<string>();
       if (st.hoverId) {
         neighborSet.add(st.hoverId);
@@ -335,109 +359,127 @@ export function KnowledgeGraph({
         }
       }
 
-      // Render backdrop
+      // Draw deep Obsidian backdrop
       ctx!.save();
       ctx!.clearRect(0, 0, w, h);
-      ctx!.fillStyle = dark ? "#0B131E" : "#F8FAFC";
+      ctx!.fillStyle = dark ? "#0A1019" : "#F8FAFC";
       ctx!.fillRect(0, 0, w, h);
 
-      // Subtle Obsidian dot grid
-      const dotGap = 28 * st.zoom;
-      if (dotGap >= 14) {
-        ctx!.fillStyle = dark ? "rgba(148,163,184,0.12)" : "rgba(16,42,67,0.06)";
-        const offX = ((st.panX % dotGap) + dotGap) % dotGap;
-        const offY = ((st.panY % dotGap) + dotGap) % dotGap;
-        for (let gx = offX; gx < w; gx += dotGap) {
-          for (let gy = offY; gy < h; gy += dotGap) {
-            ctx!.fillRect(gx, gy, 1.5, 1.5);
-          }
-        }
+      // Faint ambient nebula glow behind the central broad-category cluster
+      const grad = ctx!.createRadialGradient(w * 0.5, h * 0.48, 20, w * 0.5, h * 0.48, Math.max(w, h) * 0.45);
+      if (dark) {
+        grad.addColorStop(0, "rgba(20,184,166,0.08)");
+        grad.addColorStop(0.5, "rgba(56,189,248,0.03)");
+        grad.addColorStop(1, "rgba(10,16,25,0)");
+      } else {
+        grad.addColorStop(0, "rgba(15,118,110,0.05)");
+        grad.addColorStop(1, "rgba(248,250,252,0)");
       }
+      ctx!.fillStyle = grad;
+      ctx!.fillRect(0, 0, w, h);
 
       ctx!.translate(st.panX, st.panY);
       ctx!.scale(st.zoom, st.zoom);
 
-      // Draw edges
+      // Draw delicate Obsidian filaments
       for (const e of es) {
         const a = byId.get(e.source);
         const b = byId.get(e.target);
         if (!a || !b) continue;
         const isConnected = st.hoverId ? e.source === st.hoverId || e.target === st.hoverId : false;
         const dim = st.hoverId && !isConnected;
-        const widthPx = Math.min(4.2, 1 + Math.sqrt(Math.max(1, e.weight ?? 1)) * 0.45);
+        const baseW = Math.min(2.2, 0.75 + Math.sqrt(Math.max(1, e.weight ?? 1)) * 0.22);
 
         ctx!.beginPath();
         ctx!.moveTo(a.x, a.y);
         ctx!.lineTo(b.x, b.y);
         if (e.tone === "alert") {
           ctx!.strokeStyle = dim
-            ? dark ? "rgba(248,113,113,0.10)" : "rgba(220,38,38,0.08)"
+            ? dark ? "rgba(248,113,113,0.05)" : "rgba(220,38,38,0.05)"
             : isConnected
-            ? dark ? "#F87171" : "#DC2626"
-            : dark ? "rgba(248,113,113,0.52)" : "rgba(220,38,38,0.42)";
-        } else if (isConnected || e.tone === "accent") {
+            ? dark ? "rgba(248,113,113,0.95)" : "rgba(220,38,38,0.85)"
+            : dark ? "rgba(248,113,113,0.34)" : "rgba(220,38,38,0.3)";
+        } else if (isConnected) {
+          ctx!.strokeStyle = dark ? "rgba(45,212,191,0.9)" : "rgba(15,118,110,0.82)";
+        } else if (e.tone === "accent") {
           ctx!.strokeStyle = dim
-            ? dark ? "rgba(20,184,166,0.10)" : "rgba(15,118,110,0.08)"
-            : dark ? "rgba(45,212,191,0.85)" : "rgba(15,118,110,0.72)";
+            ? dark ? "rgba(45,212,191,0.04)" : "rgba(15,118,110,0.04)"
+            : dark ? "rgba(45,212,191,0.28)" : "rgba(15,118,110,0.24)";
         } else {
           ctx!.strokeStyle = dim
-            ? dark ? "rgba(148,163,184,0.07)" : "rgba(100,116,139,0.07)"
-            : dark ? "rgba(148,163,184,0.28)" : "rgba(100,116,139,0.26)";
+            ? dark ? "rgba(148,163,184,0.04)" : "rgba(100,116,139,0.04)"
+            : dark ? "rgba(148,163,184,0.18)" : "rgba(100,116,139,0.18)";
         }
-        ctx!.lineWidth = isConnected ? widthPx + 0.8 : widthPx;
+        ctx!.lineWidth = isConnected ? baseW + 0.9 : baseW;
         ctx!.stroke();
       }
 
-      // Draw nodes
+      // Draw crisp solid glowing Obsidian dots
       for (const n of ns) {
         const isHovered = st.hoverId === n.id;
-        const dim = st.hoverId ? !neighborSet.has(n.id) : false;
+        const isNeighbor = st.hoverId ? neighborSet.has(n.id) : false;
+        const dim = st.hoverId && !isNeighbor;
         const baseColor = n.color ?? palette[n.group] ?? "#14B8A6";
+        const major = isMajorGroup(n.group);
 
         ctx!.save();
-        ctx!.globalAlpha = dim ? 0.2 : 1;
+        ctx!.globalAlpha = dim ? 0.14 : 1;
 
-        // Soft Obsidian glow on hub / hovered node
-        if (isHovered || n.group === "hub") {
+        // Soft glowing aura on hovered / major hubs
+        if (isHovered || (dark && major)) {
           ctx!.shadowColor = baseColor;
-          ctx!.shadowBlur = isHovered ? 24 : dark ? 18 : 8;
+          ctx!.shadowBlur = isHovered ? 22 : n.group === "hub" ? 20 : 12;
         }
 
-        // Outer ring
+        // Solid node dot (authentic Obsidian style!)
         ctx!.beginPath();
-        ctx!.arc(n.x, n.y, n.radius + (isHovered ? 3 : 0), 0, Math.PI * 2);
-        ctx!.fillStyle = dark ? "#111C2B" : "#FFFFFF";
-        ctx!.fill();
-        ctx!.lineWidth = isHovered ? 3 : n.group === "hub" ? 3 : 2;
-        if (n.dashed) ctx!.setLineDash([4, 3]);
-        ctx!.strokeStyle = baseColor;
-        ctx!.stroke();
-        ctx!.setLineDash([]);
-
-        // Tinted inner circle
-        ctx!.shadowBlur = 0;
-        ctx!.beginPath();
-        ctx!.arc(n.x, n.y, Math.max(4, n.radius - 3.5), 0, Math.PI * 2);
+        ctx!.arc(n.x, n.y, n.radius + (isHovered ? 2.5 : 0), 0, Math.PI * 2);
         ctx!.fillStyle = baseColor;
-        ctx!.globalAlpha = dim ? 0.12 : n.group === "hub" ? 0.94 : dark ? 0.24 : 0.16;
         ctx!.fill();
 
-        // Numbered frequency value inside node!
-        ctx!.globalAlpha = dim ? 0.25 : 1;
-        const countText = Number.isInteger(n.count) ? String(n.count) : n.count.toFixed(1);
-        const fontSize = n.group === "hub" ? 13 : n.radius >= 22 ? 12 : 10.5;
-        ctx!.font = `700 ${fontSize}px ${getComputedStyle(document.body).fontFamily}`;
-        ctx!.textAlign = "center";
-        ctx!.textBaseline = "middle";
-        ctx!.fillStyle = n.group === "hub" ? "#FFFFFF" : dark ? "#F1F5F9" : "#102A43";
-        ctx!.fillText(countText, n.x, n.y + 0.5);
+        if (n.dashed) {
+          ctx!.shadowBlur = 0;
+          ctx!.setLineDash([3, 2]);
+          ctx!.strokeStyle = dark ? "#F8FAFC" : "#102A43";
+          ctx!.lineWidth = 1.25;
+          ctx!.stroke();
+          ctx!.setLineDash([]);
+        } else if (isHovered || n.group === "hub") {
+          ctx!.shadowBlur = 0;
+          ctx!.strokeStyle = dark ? "rgba(255,255,255,0.65)" : "rgba(16,42,67,0.35)";
+          ctx!.lineWidth = 1.5;
+          ctx!.stroke();
+        }
 
-        // Node label below circle
-        const labelFont = n.group === "hub" ? 12.5 : isHovered ? 12 : 11;
-        ctx!.font = `${n.group === "hub" || isHovered ? "600" : "500"} ${labelFont}px ${getComputedStyle(document.body).fontFamily}`;
-        const shortLabel = n.label.length > 26 && !isHovered ? `${n.label.slice(0, 24)}…` : n.label;
-        ctx!.fillStyle = dark ? "#E2E8F0" : "#102A43";
-        ctx!.fillText(shortLabel, n.x, n.y + n.radius + 13);
+        ctx!.shadowBlur = 0;
+
+        // Smart Obsidian label visibility: always show major/hub/hovered/zoomed labels, hide tiny satellite noise until hover/zoom
+        const showLabel =
+          isHovered ||
+          (st.hoverId && isNeighbor) ||
+          major ||
+          ns.length <= 20 ||
+          st.zoom >= 1.35;
+
+        if (showLabel) {
+          const isBig = n.group === "hub" || n.group === "category";
+          const fontSize = isHovered ? 12.5 : isBig ? 11.5 : 10.5;
+          ctx!.font = `${isBig || isHovered ? "600" : "500"} ${fontSize}px ${getComputedStyle(document.body).fontFamily}`;
+          ctx!.textAlign = "center";
+          ctx!.textBaseline = "top";
+          const countTag = n.count > 0 ? ` (${Number.isInteger(n.count) ? n.count : n.count.toFixed(1)})` : "";
+          const rawLabel = n.label.length > 24 && !isHovered ? `${n.label.slice(0, 22)}…` : n.label;
+          const fullText = `${rawLabel}${isBig || isHovered ? countTag : ""}`;
+
+          // Subtle halo text background for effortless readability over filaments
+          const metrics = ctx!.measureText(fullText);
+          const lx = n.x;
+          const ly = n.y + n.radius + 5;
+          ctx!.fillStyle = dark ? "rgba(10,16,25,0.72)" : "rgba(248,250,252,0.78)";
+          ctx!.fillRect(lx - metrics.width / 2 - 3, ly - 1, metrics.width + 6, fontSize + 3);
+          ctx!.fillStyle = dark ? (isHovered ? "#FFFFFF" : "#DCE6F2") : (isHovered ? "#07111C" : "#1E3A5F");
+          ctx!.fillText(fullText, lx, ly);
+        }
 
         ctx!.restore();
       }
@@ -452,8 +494,8 @@ export function KnowledgeGraph({
       const rect = canvas.getBoundingClientRect();
       const mx = e.clientX - rect.left;
       const my = e.clientY - rect.top;
-      const factor = e.deltaY < 0 ? 1.12 : 0.89;
-      const nextZoom = Math.min(2.6, Math.max(0.45, st.zoom * factor));
+      const factor = e.deltaY < 0 ? 1.13 : 0.88;
+      const nextZoom = Math.min(2.8, Math.max(0.42, st.zoom * factor));
       const scale = nextZoom / st.zoom;
       st.panX = mx - (mx - st.panX) * scale;
       st.panY = my - (my - st.panY) * scale;
@@ -486,7 +528,8 @@ export function KnowledgeGraph({
       const n = ns[i];
       const dx = wx - n.x;
       const dy = wy - n.y;
-      if (dx * dx + dy * dy <= (n.radius + 5) * (n.radius + 5)) return n;
+      const hitR = Math.max(10, n.radius + 5);
+      if (dx * dx + dy * dy <= hitR * hitR) return n;
     }
     return null;
   }
@@ -581,7 +624,7 @@ export function KnowledgeGraph({
     const st = simRef.current;
     const cx = st.width / 2;
     const cy = st.height / 2;
-    const nextZoom = Math.min(2.6, Math.max(0.45, st.zoom * factor));
+    const nextZoom = Math.min(2.8, Math.max(0.42, st.zoom * factor));
     const scale = nextZoom / st.zoom;
     st.panX = cx - (cx - st.panX) * scale;
     st.panY = cy - (cy - st.panY) * scale;
@@ -601,15 +644,14 @@ export function KnowledgeGraph({
 
   return (
     <section className="overflow-hidden rounded-lg border border-line bg-surface">
-      {/* Header Bar */}
       <div className="flex flex-col gap-3 border-b border-line px-5 py-3.5 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h2 className="flex items-center gap-2 text-[16px] font-semibold text-ink">
             <Sparkles className="h-4 w-4 text-teal-700" />
-            {title ?? "Dynamic knowledge graph"}
+            {title ?? "Knowledge constellation"}
           </h2>
           <p className="text-[12px] text-muted tabular-nums">
-            {subtitle ?? "Node size & number reflect live entry frequency."} · {visibleData.activeNodes.length} nodes · {visibleData.activeEdges.length} links · Drag, hover, zoom, click
+            {subtitle ?? "Clustered Obsidian-style graph — zoom or hover any dot to inspect linked entries."} · {visibleData.activeNodes.length} nodes · {visibleData.activeEdges.length} links
           </p>
         </div>
 
@@ -621,41 +663,25 @@ export function KnowledgeGraph({
                 type="text"
                 value={query}
                 onChange={(e) => setQuery(e.target.value)}
-                placeholder="Highlight / filter node..."
-                className="w-[175px] rounded-md border border-line bg-canvas pl-8 pr-2.5 py-1 text-[12px] text-ink placeholder:text-muted focus:border-teal-700 focus:outline-none"
+                placeholder="Search node..."
+                className="w-[165px] rounded-md border border-line bg-canvas pl-8 pr-2.5 py-1 text-[12px] text-ink placeholder:text-muted focus:border-teal-700 focus:outline-none"
               />
             </div>
           )}
           <div className="inline-flex items-center rounded-md border border-line bg-canvas">
-            <button
-              onClick={() => zoomBy(1.18)}
-              className="p-1.5 text-muted hover:text-ink"
-              title="Zoom in"
-              aria-label="Zoom in"
-            >
+            <button onClick={() => zoomBy(1.18)} className="p-1.5 text-muted hover:text-ink" title="Zoom in" aria-label="Zoom in">
               <ZoomIn className="h-3.5 w-3.5" />
             </button>
-            <button
-              onClick={() => zoomBy(0.84)}
-              className="border-l border-line p-1.5 text-muted hover:text-ink"
-              title="Zoom out"
-              aria-label="Zoom out"
-            >
+            <button onClick={() => zoomBy(0.84)} className="border-l border-line p-1.5 text-muted hover:text-ink" title="Zoom out" aria-label="Zoom out">
               <ZoomOut className="h-3.5 w-3.5" />
             </button>
-            <button
-              onClick={resetView}
-              className="border-l border-line p-1.5 text-muted hover:text-ink"
-              title="Re-layout & reset view"
-              aria-label="Reset graph layout"
-            >
+            <button onClick={resetView} className="border-l border-line p-1.5 text-muted hover:text-ink" title="Re-cluster & reset" aria-label="Reset graph layout">
               <RotateCcw className="h-3.5 w-3.5" />
             </button>
           </div>
         </div>
       </div>
 
-      {/* Canvas Container */}
       <div ref={wrapRef} className="relative w-full overflow-hidden select-none" style={{ height }}>
         <canvas
           ref={canvasRef}
@@ -670,9 +696,8 @@ export function KnowledgeGraph({
           className="block touch-none"
         />
 
-        {/* Floating Obsidian Hover Readout */}
         {hovered && (
-          <div className="pointer-events-none absolute left-4 top-4 max-w-[260px] rounded-md border border-line bg-surface/95 px-3 py-2 text-[12px] shadow-lg backdrop-blur">
+          <div className="pointer-events-none absolute left-4 top-4 max-w-[270px] rounded-md border border-line bg-surface/95 px-3 py-2 text-[12px] shadow-lg backdrop-blur">
             <div className="flex items-center gap-2 font-semibold text-ink">
               <span
                 className="h-2.5 w-2.5 shrink-0 rounded-full"
@@ -681,14 +706,13 @@ export function KnowledgeGraph({
               <span className="truncate">{hovered.label}</span>
             </div>
             <div className="mt-1 text-muted tabular-nums">
-              Frequency / count: <strong className="text-ink">{hovered.count}</strong>
+              Connections / count: <strong className="text-ink">{hovered.count}</strong>
             </div>
             {hovered.meta && <div className="mt-0.5 text-muted">{hovered.meta}</div>}
           </div>
         )}
       </div>
 
-      {/* Interactive Legend */}
       <div className="flex flex-wrap items-center gap-x-4 gap-y-1.5 border-t border-line px-5 py-2.5 text-[12px]">
         {groupsPresent.map((g) => {
           const isHidden = hiddenGroups.has(g.key);

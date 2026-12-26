@@ -110,24 +110,12 @@ export default function AcademicsPage() {
   const graph = useMemo<{ nodes: GraphNode[]; edges: GraphEdge[] }>(() => {
     if (!data) return { nodes: [], edges: [] };
     const nodes: GraphNode[] = [
-      { id: "hub-acad", label: "MSE -> ESE Marks", count: data.summary.totalRecords, group: "hub", meta: `Avg delta: ${data.summary.avgDelta >= 0 ? "+" : ""}${data.summary.avgDelta}%` },
+      { id: "hub-acad", label: "Evaluation Overview", count: data.summary.totalRecords, group: "hub", meta: `Avg MSE→ESE delta: ${data.summary.avgDelta >= 0 ? "+" : ""}${data.summary.avgDelta}%` },
     ];
     const edges: GraphEdge[] = [];
-    for (const s of data.subjectSummary) {
-      nodes.push({
-        id: `sub-${s.code}`,
-        label: s.code,
-        count: s.count,
-        group: s.mseRisk > 0 ? "status" : "category",
-        meta: `${s.name} · MSE ${s.avgMsePct}% -> ESE ${s.avgEsePct}% (${s.mseRisk} risk)`,
-      });
-      edges.push({
-        source: "hub-acad",
-        target: `sub-${s.code}`,
-        weight: s.count,
-        tone: s.mseRisk > 0 ? "alert" : "accent",
-      });
-    }
+    const steady = Math.max(0, data.summary.totalRecords - data.summary.mseRiskRows - data.summary.improvedRows);
+    nodes.push({ id: "node-steady", label: "Steady Progress", count: steady, group: "category", meta: "Consistent MSE to ESE" });
+    edges.push({ source: "hub-acad", target: "node-steady", weight: Math.max(1, steady), tone: "accent" });
     if (data.summary.mseRiskRows > 0) {
       nodes.push({ id: "node-risk", label: "MSE Early Warnings", count: data.summary.mseRiskRows, group: "risk", meta: "Click to filter <40% MSE", dashed: true });
       edges.push({ source: "hub-acad", target: "node-risk", weight: data.summary.mseRiskRows, tone: "alert" });
