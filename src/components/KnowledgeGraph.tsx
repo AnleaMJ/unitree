@@ -42,10 +42,10 @@ interface ProjectedNode extends Node3D {
 }
 
 const GROUP_COLORS_DARK: Record<string, string> = {
-  hub: "#2DD4BF",
-  category: "#14B8A6",
-  cohort: "#94A3B8",
-  student: "#CBD5E1", // Glass fullerene bead tint
+  hub: "#14B8A6",
+  category: "#2DD4BF",
+  cohort: "#38BDF8",
+  student: "#8B5CF6",
   faculty: "#60A5FA",
   room: "#C084FC",
   outcome: "#4ADE80",
@@ -58,8 +58,8 @@ const GROUP_COLORS_DARK: Record<string, string> = {
 const GROUP_COLORS_LIGHT: Record<string, string> = {
   hub: "#0F766E",
   category: "#0D9488",
-  cohort: "#334155",
-  student: "#64748B",
+  cohort: "#0284C7",
+  student: "#7C3AED",
   faculty: "#2563EB",
   room: "#9333EA",
   outcome: "#16A34A",
@@ -84,18 +84,16 @@ function isMajorNode(n: GraphNode): boolean {
   );
 }
 
-// Builds a hollow C60-style geodesic fullerene sphere with 3-nearest-neighbor glass struts!
-function buildBuckyballSphere(
+// Places each year's students in a clean, loose 3D sphere shell — NO student-to-student links!
+function placeYearSphere(
   students: GraphNode[],
   center: { x: number; y: number; z: number },
   radius: number,
-  placed: Node3D[],
-  struts: GraphEdge[]
+  placed: Node3D[]
 ) {
   const n = students.length;
   if (n === 0) return;
   const goldenAngle = Math.PI * (3 - Math.sqrt(5));
-  const localNodes: Node3D[] = [];
 
   for (let i = 0; i < n; i++) {
     const t = n > 1 ? i / (n - 1) : 0.5;
@@ -103,40 +101,13 @@ function buildBuckyballSphere(
     const ringR = Math.sqrt(Math.max(0, 1 - yNorm * yNorm));
     const theta = goldenAngle * i;
     const st = students[i];
-    const node: Node3D = {
+    placed.push({
       ...st,
       x: center.x + Math.cos(theta) * ringR * radius,
       y: center.y + yNorm * radius,
       z: center.z + Math.sin(theta) * ringR * radius,
-      baseRadius: n > 40 ? 6.2 : 7.5,
-      isGlassBead: true,
-    };
-    localNodes.push(node);
-    placed.push(node);
-  }
-
-  // Connect each glass bead to its 3 nearest neighbors (exact C60 fullerene valence!)
-  const seenStrut = new Set<string>();
-  const k = Math.min(3, Math.max(0, n - 1));
-  for (let i = 0; i < n; i++) {
-    const a = localNodes[i];
-    const dists: Array<{ j: number; d2: number }> = [];
-    for (let j = 0; j < n; j++) {
-      if (i === j) continue;
-      const b = localNodes[j];
-      const dx = a.x - b.x;
-      const dy = a.y - b.y;
-      const dz = a.z - b.z;
-      dists.push({ j, d2: dx * dx + dy * dy + dz * dz });
-    }
-    dists.sort((p, q) => p.d2 - q.d2);
-    for (let m = 0; m < k; m++) {
-      const b = localNodes[dists[m].j];
-      const key = a.id < b.id ? `${a.id}|${b.id}` : `${b.id}|${a.id}`;
-      if (seenStrut.has(key)) continue;
-      seenStrut.add(key);
-      struts.push({ source: a.id, target: b.id, tone: "strut" });
-    }
+      baseRadius: 5.5,
+    });
   }
 }
 
@@ -197,7 +168,7 @@ function layoutGraph3D(
       (n) => (n.group === "student" || n.group === "risk") && n.year === yr
     );
     if (yearStudents.length > 0) {
-      buildBuckyballSphere(yearStudents, sc, sc.r, placed, allEdges);
+      placeYearSphere(yearStudents, sc, sc.r, placed);
     }
   }
 
@@ -345,9 +316,9 @@ export function KnowledgeGraph({
     const seen = Array.from(new Set(nodes.map((n) => n.group)));
     const labelMap: Record<string, string> = {
       hub: "Core hub",
-      category: "Broad categories",
+      category: "Interests (categories)",
       cohort: "Year spheres (FE–BE)",
-      student: "Students (glass beads)",
+      student: "Students",
       faculty: "Professors & staff",
       room: "Labs & rooms",
       outcome: "Outcomes",
@@ -511,76 +482,37 @@ export function KnowledgeGraph({
         }
       }
 
-      // Draw nodes back-to-front
+      // Uniform simple solid circles for ALL nodes
       for (const n of sorted) {
         const isHovered = st.hoverId === n.id;
         const isNeighbor = st.hoverId ? neighborSet.has(n.id) : false;
         const dim = st.hoverId && !isNeighbor;
-        const fade = Math.min(1, Math.max(0.3, (n.depth + 380) / 520));
+        const fade = Math.min(1, Math.max(0.32, (n.depth + 380) / 520));
         const baseColor = n.color ?? palette[n.group] ?? "#14B8A6";
+        const r = n.r + (isHovered ? 2.5 : isNeighbor && st.hoverId ? 1.5 : 0);
 
         ctx!.save();
-        ctx!.globalAlpha = dim ? 0.14 : fade;
+        ctx!.globalAlpha = dim ? 0.14 : isHovered || isNeighbor ? 1 : fade;
+        ctx!.beginPath();
+        ctx!.arc(n.sx, n.sy, r, 0, Math.PI * 2);
+        ctx!.fillStyle = baseColor;
+        ctx!.fill();
 
-        if (n.isGlassBead) {
-          // Glossy translucent glass fullerene sphere (matches reference image!)
-          const r = n.r + (isHovered ? 3 : 0);
-          const isZero = n.group === "risk";
-          const glass = ctx!.createRadialGradient(
-            n.sx - r * 0.34,
-            n.sy - r * 0.36,
-            r * 0.08,
-            n.sx,
-            n.sy,
-            r
-          );
-          if (dark) {
-            glass.addColorStop(0, "rgba(255,255,255,0.92)");
-            glass.addColorStop(0.28, isZero ? "rgba(248,113,113,0.45)" : "rgba(203,213,225,0.36)");
-            glass.addColorStop(0.75, isZero ? "rgba(185,28,28,0.28)" : "rgba(100,116,139,0.26)");
-            glass.addColorStop(1, "rgba(255,255,255,0.62)");
-          } else {
-            glass.addColorStop(0, "rgba(255,255,255,0.98)");
-            glass.addColorStop(0.4, isZero ? "rgba(248,113,113,0.48)" : "rgba(148,163,184,0.42)");
-            glass.addColorStop(1, isZero ? "rgba(185,28,28,0.65)" : "rgba(51,65,85,0.58)");
-          }
-          if (isHovered) {
-            ctx!.shadowColor = isZero ? "#F87171" : "#2DD4BF";
-            ctx!.shadowBlur = 18;
-          }
-          ctx!.beginPath();
-          ctx!.arc(n.sx, n.sy, r, 0, Math.PI * 2);
-          ctx!.fillStyle = glass;
-          ctx!.fill();
-          ctx!.lineWidth = isHovered ? 1.8 : 0.9;
-          ctx!.strokeStyle = isHovered
-            ? "#2DD4BF"
-            : dark ? "rgba(241,245,249,0.55)" : "rgba(71,85,105,0.45)";
+        if (n.dashed) {
+          ctx!.setLineDash([3, 2]);
+          ctx!.strokeStyle = dark ? "#F8FAFC" : "#102A43";
+          ctx!.lineWidth = 1.25;
           ctx!.stroke();
-        } else {
-          // Solid shaded orb for Categories, Cohorts, Professors, Labs & Outcomes
-          const r = n.r + (isHovered ? 2.5 : 0);
-          if (isHovered || (dark && isHubNode(n))) {
-            ctx!.shadowColor = baseColor;
-            ctx!.shadowBlur = isHovered ? 22 : 16;
-          }
-          ctx!.beginPath();
-          ctx!.arc(n.sx, n.sy, r, 0, Math.PI * 2);
-          ctx!.fillStyle = baseColor;
-          ctx!.fill();
-          if (n.dashed) {
-            ctx!.shadowBlur = 0;
-            ctx!.setLineDash([3, 2]);
-            ctx!.strokeStyle = dark ? "#F8FAFC" : "#102A43";
-            ctx!.lineWidth = 1.4;
-            ctx!.stroke();
-            ctx!.setLineDash([]);
-          }
+          ctx!.setLineDash([]);
+        } else if (isHovered || isNeighbor) {
+          ctx!.strokeStyle = dark ? "#FFFFFF" : "#102A43";
+          ctx!.lineWidth = isHovered ? 2 : 1.2;
+          ctx!.stroke();
         }
         ctx!.restore();
       }
 
-      // Priority-ordered anti-overlap labels
+      // Priority-ordered anti-overlap labels (ALWAYS show labels of highlighted/neighbor nodes!)
       const boxes: Array<{ x1: number; y1: number; x2: number; y2: number }> = [];
       const collides = (x1: number, y1: number, x2: number, y2: number) =>
         boxes.some((b) => !(x2 < b.x1 || x1 > b.x2 || y2 < b.y1 || y1 > b.y2));
@@ -588,7 +520,7 @@ export function KnowledgeGraph({
       const labelCandidates = [...projected].sort((a, b) => {
         const sc = (x: ProjectedNode) =>
           (x.id === st.hoverId ? 10000 : 0) +
-          (st.hoverId && neighborSet.has(x.id) ? 4000 : 0) +
+          (st.hoverId && neighborSet.has(x.id) ? 5000 : 0) +
           (isHubNode(x) ? 1000 : 0) +
           (x.group === "cohort" ? 900 : 0) +
           (x.group === "category" ? 700 : 0) +
@@ -601,15 +533,15 @@ export function KnowledgeGraph({
       for (const n of labelCandidates) {
         const isHovered = st.hoverId === n.id;
         const isNeighbor = st.hoverId ? neighborSet.has(n.id) : false;
-        const eligible = isHovered || isMajorNode(n) || (st.hoverId && isNeighbor && !n.isGlassBead);
+        const eligible = isHovered || (st.hoverId && isNeighbor) || isMajorNode(n);
         if (!eligible) continue;
 
         const isBig = isHubNode(n) || n.group === "cohort";
-        const fontSize = isHovered ? 12.5 : isBig ? 12 : 10.5;
-        ctx!.font = `${isBig || isHovered ? "600" : "500"} ${fontSize}px ${fontFamily}`;
+        const fontSize = isHovered ? 12.5 : isNeighbor && st.hoverId ? 11.5 : isBig ? 12 : 10.5;
+        ctx!.font = `${isBig || isHovered || isNeighbor ? "600" : "500"} ${fontSize}px ${fontFamily}`;
 
-        const raw = n.label.length > 22 && !isHovered ? `${n.label.slice(0, 20)}…` : n.label;
-        const countTag = (isBig || n.group === "category" || isHovered) && n.count > 0 ? ` (${n.count})` : "";
+        const raw = n.label.length > 22 && !isHovered && !isNeighbor ? `${n.label.slice(0, 20)}…` : n.label;
+        const countTag = (isBig || n.group === "category" || isHovered || isNeighbor) && n.count > 0 ? ` (${n.count})` : "";
         const text = `${raw}${countTag}`;
         const tw = ctx!.measureText(text).width;
         const lx = n.sx;
@@ -619,16 +551,17 @@ export function KnowledgeGraph({
         const y1 = ly - 2;
         const y2 = ly + fontSize + 3;
         if (x1 < 4 || x2 > w - 4 || y1 < 4 || y2 > h - 4) continue;
-        if (!isHovered && collides(x1, y1, x2, y2)) continue;
+        // Skip collisions for ambient labels, but keep highlighted neighbor labels visible!
+        if (!isHovered && !(isNeighbor && st.hoverId) && collides(x1, y1, x2, y2)) continue;
         boxes.push({ x1, y1, x2, y2 });
 
         ctx!.save();
-        ctx!.globalAlpha = isHovered ? 1 : st.hoverId && !isNeighbor ? 0.16 : 0.92;
-        ctx!.fillStyle = dark ? "rgba(8,14,20,0.78)" : "rgba(248,250,252,0.88)";
+        ctx!.globalAlpha = isHovered || isNeighbor ? 1 : st.hoverId ? 0.16 : 0.92;
+        ctx!.fillStyle = dark ? "rgba(8,14,20,0.84)" : "rgba(248,250,252,0.92)";
         ctx!.fillRect(x1, y1, x2 - x1, y2 - y1);
         ctx!.textAlign = "center";
         ctx!.textBaseline = "top";
-        ctx!.fillStyle = dark ? (isHovered ? "#FFFFFF" : "#E2E8F0") : (isHovered ? "#07111C" : "#102A43");
+        ctx!.fillStyle = dark ? (isHovered || isNeighbor ? "#FFFFFF" : "#E2E8F0") : (isHovered || isNeighbor ? "#07111C" : "#102A43");
         ctx!.fillText(text, lx, ly);
         ctx!.restore();
       }
@@ -735,7 +668,7 @@ export function KnowledgeGraph({
             {title ?? "3D Geodesic Year Spheres"}
           </h2>
           <p className="text-[12px] text-muted tabular-nums">
-            {subtitle ?? "Each year forms its own hollow glass buckyball sphere — drag to orbit 360°, hover any bead to inspect."} · {visibleData.activeNodes.length} nodes
+            {subtitle ?? "Students link directly to their interests (no peer links). Hover any node to show labels for all highlighted connections."} · {visibleData.activeNodes.length} nodes
           </p>
         </div>
 
