@@ -114,25 +114,36 @@ async function main() {
     },
   });
 
-  const labAsst = await prisma.staffUser.create({
+  const laxmikant = await prisma.staffUser.create({
     data: {
-      name: "Mr. Rajesh Kamble",
-      email: "lab.aiml@sfit.ac.in",
+      name: "Mr. Laxmikant Bhogal",
+      email: "laxmikant.aiml@sfit.ac.in",
       role: "LAB_ASST",
-      designation: "Senior Lab Assistant",
+      designation: "Lab Assistant",
       portfolio: "Lab-320, Lab-321 & GPU Cluster",
-      initials: "RK",
+      initials: "LB",
     },
   });
 
-  const clerk = await prisma.staffUser.create({
+  await prisma.staffUser.create({
     data: {
-      name: "Mrs. Sunita Nair",
-      email: "office.aiml@sfit.ac.in",
-      role: "CLERK",
-      designation: "Department Clerk",
-      portfolio: "NOCs, Inward/Outward & Budget Bills",
-      initials: "SN",
+      name: "Mr. Bhavik Patil",
+      email: "bhavik.aiml@sfit.ac.in",
+      role: "LAB_ASST",
+      designation: "Lab Assistant",
+      portfolio: "Hardware, Networking & Lab Support",
+      initials: "BP",
+    },
+  });
+
+  await prisma.staffUser.create({
+    data: {
+      name: "Mr. Omkar",
+      email: "omkar.aiml@sfit.ac.in",
+      role: "LAB_ASST",
+      designation: "Lab Assistant",
+      portfolio: "Practicals & Smart Classroom-322",
+      initials: "OM",
     },
   });
 
@@ -516,20 +527,20 @@ async function main() {
   const taskSeeds = [
     { title: "Collect Defaulter List #2 & dispatch parent notices", category: "Academic", owner: priyanka.id, due: -3, priority: "HIGH", status: "IN_PROGRESS", note: "FE & TE pending clerk dispatch", meeting: "Dept Review #4" },
     { title: "Verify 9 pending Google Form activity proofs before PAC", category: "Accreditation", owner: sayali.id, due: -2, priority: "HIGH", status: "AWAITING_REVIEW", note: "Link straight to Verification Queue", meeting: "PAC Prep" },
-    { title: "Renew Lab-320 GPU Workstation AMC quotation", category: "Infrastructure", owner: labAsst.id, due: -1, priority: "HIGH", status: "BLOCKED", note: "Waiting on vendor revised GST quote", meeting: "Monthly Infra Sync" },
+    { title: "Renew Lab-320 GPU Workstation AMC quotation", category: "Infrastructure", owner: laxmikant.id, due: -1, priority: "HIGH", status: "BLOCKED", note: "Waiting on vendor revised GST quote", meeting: "Monthly Infra Sync" },
     { title: "Finalize Board of Studies (BoS) agenda for May 2028 BE syllabus", category: "Committee", owner: hod.id, due: 4, priority: "HIGH", status: "IN_PROGRESS", note: "Draft electives for pioneer 2024-28 batch", meeting: "BoS 2026-27" },
     { title: "Import teacher MSE Excel marks for early-warning review", category: "Academic", owner: sayali.id, due: 2, priority: "HIGH", status: "IN_PROGRESS", note: "Use new MSE/ESE Marks CSV importer", meeting: "Mid-Sem Check" },
     { title: "Plan BE Major Project guide allocation (May 2028 batch)", category: "Academic", owner: amol.id, due: 11, priority: "HIGH", status: "NOT_STARTED", note: "Prep ahead of July 2027 BE term", meeting: "Project Sync" },
     { title: "Submit Parent-Teacher Meeting (PTM) summary & ATR", category: "Academic", owner: priyanka.id, due: 6, priority: "MEDIUM", status: "IN_PROGRESS", note: "84% parent attendance recorded", meeting: "PTM Odd 26" },
     { title: "Lock MOSAIC 2026 AIML hackathon budget & lab slots", category: "Event", owner: sayali.id, due: 14, priority: "MEDIUM", status: "AWAITING_REVIEW", note: "Needs HoD sign on ₹38,000 estimate", meeting: "Student Chapter Meet" },
-    { title: "Issue pending internship NOCs for TE 2024-28 pioneer batch", category: "T&P", owner: clerk.id, due: 3, priority: "MEDIUM", status: "IN_PROGRESS", note: "2 letters awaiting final stamp", meeting: "" },
-    { title: "Audit Smart Classroom-322 projector & mic before guest talk", category: "Infrastructure", owner: labAsst.id, due: 5, priority: "MEDIUM", status: "DONE", note: "HDMI switcher replaced", meeting: "" },
+    { title: "Issue pending internship NOCs for TE 2024-28 pioneer batch", category: "T&P", owner: jessica.id, due: 3, priority: "MEDIUM", status: "IN_PROGRESS", note: "2 letters awaiting final stamp", meeting: "" },
+    { title: "Audit Smart Classroom-322 projector & mic before guest talk", category: "Infrastructure", owner: laxmikant.id, due: 5, priority: "MEDIUM", status: "DONE", note: "HDMI switcher replaced", meeting: "" },
     { title: "Run DAB Alumni/Employer curriculum feedback survey", category: "Committee", owner: hod.id, due: 18, priority: "MEDIUM", status: "NOT_STARTED", note: "12 industry contacts shortlisted", meeting: "DAB Annual" },
     { title: "Archive Even 2025-26 Digital Course Files (IQAC Check)", category: "Accreditation", owner: priyanka.id, due: -8, priority: "HIGH", status: "DONE", note: "All 12 course files signed off", meeting: "IQAC Audit" },
     { title: "Mentor nudge emails to zero-activity students", category: "Academic", owner: sayali.id, due: 2, priority: "HIGH", status: "NOT_STARTED", note: "Pull list from Analytics Dashboard", meeting: "Mentor Sync" },
     { title: "Prepare NBA Tier-I readiness roadmap (post-May 2028)", category: "Accreditation", owner: jessica.id, due: 24, priority: "MEDIUM", status: "NOT_STARTED", note: "Map Criterion 2–4 proofs early", meeting: "IQAC Kickoff" },
-    { title: "Update Lab-321 Python/CUDA container image for practicals", category: "Infrastructure", owner: labAsst.id, due: -6, priority: "MEDIUM", status: "DONE", note: "Tested with PyTorch 2.x", meeting: "" },
-    { title: "Reconcile Dept Petty Cash & Workshop honorarium bills", category: "Admin", owner: clerk.id, due: 10, priority: "MEDIUM", status: "IN_PROGRESS", note: "2 bills awaiting faculty signature", meeting: "Accounts Review" },
+    { title: "Update Lab-321 Python/CUDA container image for practicals", category: "Infrastructure", owner: laxmikant.id, due: -6, priority: "MEDIUM", status: "DONE", note: "Tested with PyTorch 2.x", meeting: "" },
+    { title: "Reconcile Dept Petty Cash & Workshop honorarium bills", category: "Admin", owner: hod.id, due: 10, priority: "MEDIUM", status: "IN_PROGRESS", note: "2 bills awaiting faculty signature", meeting: "Accounts Review" },
   ];
 
   for (const t of taskSeeds) {
@@ -636,7 +647,7 @@ async function main() {
         createdAt: daysOffset(-3),
       },
       {
-        actorName: labAsst.name,
+        actorName: laxmikant.name,
         actorRole: "LAB_ASST",
         action: "TICKET_OPENED",
         entityType: "LabAsset",
