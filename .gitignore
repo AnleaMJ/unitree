@@ -2,6 +2,7 @@ node_modules/
 .next/
 out/
 .env
+.neon
 prisma/dev.db
 prisma/dev.db-journal
 prisma/import-te-local.ts
@@ -11,3 +12,4 @@ prisma/data/
 *.log
 .DS_Store
 tsconfig.tsbuildinfo
+.neon
